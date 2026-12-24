@@ -1,9 +1,5 @@
 // Runs ONLY on homepage / feed / search pages.
-// v1.3.0: 4-gear waterfall scroll engine for Bilibili's native UI:
-//   1. Guaranteed So(500) artificial sleep bypass on scroll/refresh
-//   2. .load-more-anchor +1200px early trigger + proactive auto-nudge (~1.5 screens buffer)
-//   3. 2-batch FIFO WBI prefetch queue + img.decode() AVIF pre-decoding over HTTP/2 (i0.hdslb.com)
-//   4. Concise console.debug diagnostics
+// Feed optimizations: early anchor trigger, batch prefetch and cover decoding.
 (() => {
   if (window.__BILIBOOST_FEED_GUARD__) return;
   window.__BILIBOOST_FEED_GUARD__ = true;
@@ -35,8 +31,6 @@
   const isHomePage = location.pathname === '/' || location.pathname === '/en';
   const log = (...args) => console.debug('[BiliBoost]', ...args);
 
-  // Track recent scroll/refresh activity so Gear 1 catches So(500) BEFORE fetch() runs
-  let lastActivityTs = 0;
   let consecutiveStallNudges = 0;
   let lastScrollHeight = 0;
 
@@ -44,17 +38,9 @@
     window.addEventListener(
       'scroll',
       () => {
-        lastActivityTs = performance.now();
         consecutiveStallNudges = 0;
       },
       { passive: true }
-    );
-    window.addEventListener(
-      'click',
-      () => {
-        lastActivityTs = performance.now();
-      },
-      { passive: true, capture: true }
     );
   }
 
@@ -63,7 +49,7 @@
   const nativeSetTimeout = window.setTimeout;
   const nativeFetch = window.fetch.bind(window);
 
-  // Gear 1 & Gear 2: Early .load-more-anchor trigger + guaranteed So(500) bypass
+  // Trigger feed loading early without changing page timers.
   if (cfg.prefetchFeed && isHomePage) {
     Element.prototype.getBoundingClientRect = function () {
       const rect = origGetBCR.call(this);
@@ -89,15 +75,6 @@
       return rect;
     };
 
-    // Compress Bilibili's hardcoded So(500) artificial sleep whenever scrolling/refreshing
-    window.setTimeout = function (fn, delay, ...rest) {
-      if (delay === 500 && performance.now() - lastActivityTs < 1500) {
-        log('So(500) bypassed -> 16ms');
-        return nativeSetTimeout.call(window, fn, 16, ...rest);
-      }
-      return nativeSetTimeout.call(window, fn, delay, ...rest);
-    };
-
     // Proactive auto-nudge: keep ~1.5 screens (1000px) of real rendered cards below the viewport
     setInterval(() => {
       if (!cfg.prefetchFeed || document.visibilityState !== 'visible') return;
@@ -115,7 +92,6 @@
       if (realRect.bottom < window.innerHeight + 1000) {
         if (consecutiveStallNudges >= 6) return; // stop if page reached end / guest cap
         consecutiveStallNudges++;
-        lastActivityTs = performance.now();
         window.dispatchEvent(new Event('scroll'));
         log(`anchor nudged (realBottom=${Math.round(realRect.bottom)}px)`);
       }
@@ -212,7 +188,7 @@
     return `${query}&w_rid=${md5(query + mixin)}`;
   }
 
-  // Gear 3: Prewarm exact .avif cover URLs AND pre-decode them into GPU/RAM bitmaps
+  // Prewarm exact .avif cover URLs AND pre-decode them into GPU/RAM bitmaps
   const warmPool = [];
   function normalizeAndPrewarmCovers(items) {
     if (!Array.isArray(items)) return;
@@ -322,7 +298,6 @@
     }
 
     if (cfg.prefetchFeed && isHomePage && isRcmdUrl(url)) {
-      lastActivityTs = performance.now();
       try {
         const u = new URL(url, location.origin);
         const obj = {};
