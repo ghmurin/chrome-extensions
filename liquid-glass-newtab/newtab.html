@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="极简纯色背景、iOS 液态玻璃风格的新标签页，支持分类文件夹、日历与实时天气组件。">
+  <title>新标签页</title>
+  <link rel="icon" type="image/png" href="icons/icon48.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-light">
+  <h1 class="sr-only">新标签页</h1>
+
+  <!-- Main Desktop Stage -->
+  <main id="stage" class="stage" aria-label="主屏幕">
+    <div id="bento-layout" class="bento-layout">
+      <!-- Left Column: Calendar/Clock & Weather Widgets -->
+      <section class="widgets-column" aria-label="小组件">
+        <!-- Calendar & Clock Widget -->
+        <div class="tile-slot">
+          <button
+            id="widget-calendar"
+            class="glass-surface widget-card widget-clock"
+            type="button"
+            aria-label="打开日历详情"
+            data-widget="calendar"
+          >
+            <div class="clock-analog-wrap" aria-hidden="true">
+              <svg class="analog-clock" viewBox="0 0 120 120" width="118" height="118">
+                <g class="clock-ticks" id="clock-ticks"></g>
+                <text x="60" y="21" class="clock-num">12</text>
+                <text x="103" y="64" class="clock-num">3</text>
+                <text x="60" y="109" class="clock-num">6</text>
+                <text x="17" y="64" class="clock-num">9</text>
+                <line id="hand-hour" class="hand hand-hour" x1="60" y1="60" x2="60" y2="36" />
+                <line id="hand-minute" class="hand hand-minute" x1="60" y1="60" x2="60" y2="25" />
+                <line id="hand-second" class="hand hand-second" x1="60" y1="68" x2="60" y2="22" />
+                <circle class="clock-pivot" cx="60" cy="60" r="2.6" />
+                <circle class="clock-pivot-dot" cx="60" cy="60" r="1.2" />
+              </svg>
+            </div>
+            <div class="clock-digital-wrap">
+              <div class="digital-time" id="digital-time" aria-live="off">-- : --</div>
+              <div class="digital-date-row">
+                <span id="digital-date" class="digital-date">--月--日</span>
+                <span id="digital-weekday" class="digital-weekday">周-</span>
+              </div>
+              <div id="digital-lunar" class="digital-lunar">农历加载中</div>
+            </div>
+          </button>
+          <span class="tile-label">日历</span>
+        </div>
+
+        <!-- Weather Widget -->
+        <div class="tile-slot">
+          <button
+            id="widget-weather"
+            class="glass-surface widget-card widget-weather"
+            type="button"
+            aria-label="打开天气详情"
+            data-widget="weather"
+            data-sky="mist"
+          >
+            <div class="weather-sky-tint" aria-hidden="true"></div>
+            <div class="weather-top">
+              <div class="weather-main-info">
+                <div class="weather-city" id="weather-city">福州</div>
+                <div class="weather-temp-row">
+                  <span class="weather-temp" id="weather-temp">--°</span>
+                </div>
+                <div class="weather-desc" id="weather-desc">加载中</div>
+                <div class="weather-hl" id="weather-hl">最高 --°  最低 --°</div>
+              </div>
+              <div class="weather-hero-icon" id="weather-hero-icon" aria-hidden="true"></div>
+            </div>
+            <div class="weather-forecast-strip" id="weather-forecast-strip"></div>
+          </button>
+          <span class="tile-label">天气</span>
+        </div>
+      </section>
+
+      <!-- Right Column: Categorized Folders (二级菜单) -->
+      <section class="folders-section" aria-label="网站分类文件夹">
+        <div id="folders-grid" class="folders-grid"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Minimal Floating Liquid Glass Control Pill -->
+  <nav class="floating-dock glass-pill" aria-label="快捷工具">
+    <button id="btn-add-folder" class="dock-btn" type="button" title="新建文件夹" aria-label="新建文件夹">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+    </button>
+    <button id="btn-edit-mode" class="dock-btn" type="button" title="整理文件夹" aria-label="整理文件夹" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="2"/>
+        <rect x="14" y="3" width="7" height="7" rx="2"/>
+        <rect x="3" y="14" width="7" height="7" rx="2"/>
+        <rect x="14" y="14" width="7" height="7" rx="2"/>
+      </svg>
+    </button>
+    <button id="btn-settings" class="dock-btn" type="button" title="背景与设置" aria-label="背景与设置">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <circle cx="9.5" cy="9.5" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="14.5" cy="9.5" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="9" cy="14" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="14.5" cy="14.5" r="1.5" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
+  </nav>
+
+  <!-- Overlay Backdrop & Interactive Modals -->
+  <div id="overlay-root" class="overlay-root" aria-hidden="true">
+    <div id="overlay-backdrop" class="overlay-backdrop"></div>
+
+    <!-- 1. Folder Expanded Sheet (二级菜单) -->
+    <section
+      id="modal-folder"
+      class="glass-modal modal-folder"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="folder-modal-title"
+      hidden
+    >
+      <header class="modal-header">
+        <div class="folder-title-wrap">
+          <input
+            id="folder-modal-title"
+            class="folder-title-input"
+            type="text"
+            maxlength="24"
+            aria-label="文件夹名称"
+            spellcheck="false"
+          >
+        </div>
+        <div class="modal-header-actions">
+          <button id="btn-folder-edit" class="glass-icon-btn" type="button" title="编辑图标" aria-label="编辑图标" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+            </svg>
+          </button>
+          <button id="btn-folder-delete" class="glass-icon-btn danger-btn" type="button" title="删除此文件夹" aria-label="删除此文件夹" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18"/>
+              <path d="M8 6V4h8v2"/>
+              <path d="M19 6l-1 14H6L5 6"/>
+            </svg>
+          </button>
+          <button class="glass-icon-btn modal-close-btn" type="button" data-close-modal aria-label="关闭">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="folder-sites-grid" class="folder-sites-grid"></div>
+      <p id="folder-hint" class="folder-hint">拖拽图标可排序 · 点击 + 添加网站</p>
+    </section>
+
+    <!-- 2. Calendar Detail Sheet -->
+    <section
+      id="modal-calendar"
+      class="glass-modal modal-calendar"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cal-month-title"
+      hidden
+    >
+      <header class="modal-header">
+        <div class="cal-nav-group">
+          <button id="cal-prev-month" class="glass-icon-btn" type="button" aria-label="上个月">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m15 18-6-6 6-6"/>
+            </svg>
+          </button>
+          <h2 id="cal-month-title" class="modal-title">2026年 12月</h2>
+          <button id="cal-next-month" class="glass-icon-btn" type="button" aria-label="下个月">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m9 18 6-6-6-6"/>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-header-actions">
+          <button id="cal-today-btn" class="glass-chip-btn" type="button">今天</button>
+          <button class="glass-icon-btn modal-close-btn" type="button" data-close-modal aria-label="关闭">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="calendar-body">
+        <div class="calendar-grid-panel">
+          <div class="cal-weekdays" aria-hidden="true">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="weekend">六</span><span class="weekend">日</span>
+          </div>
+          <div id="cal-days-grid" class="cal-days-grid"></div>
+        </div>
+
+        <aside class="calendar-side-panel">
+          <div class="cal-selected-summary">
+            <div id="cal-sel-date" class="cal-sel-date">12月24日 周四</div>
+            <div id="cal-sel-lunar" class="cal-sel-lunar">农历十一月十五</div>
+          </div>
+
+          <div class="cal-notes-section">
+            <div class="cal-notes-title">日程备忘</div>
+            <ul id="cal-notes-list" class="cal-notes-list"></ul>
+            <form id="cal-note-form" class="cal-note-form">
+              <input
+                id="cal-note-input"
+                class="glass-input"
+                type="text"
+                maxlength="80"
+                placeholder="添加当日备忘..."
+                autocomplete="off"
+              >
+              <button class="glass-primary-btn" type="submit">添加</button>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 3. Weather Detail Sheet -->
+    <section
+      id="modal-weather"
+      class="glass-modal modal-weather"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="weather-modal-city"
+      hidden
+    >
+      <header class="modal-header">
+        <div class="weather-search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m20 20-3.5-3.5"/>
+          </svg>
+          <input
+            id="weather-city-search"
+            class="glass-input weather-search-input"
+            type="search"
+            placeholder="搜索城市（如：北京、上海、东京）"
+            autocomplete="off"
+          >
+          <div id="weather-search-results" class="weather-search-results" hidden></div>
+        </div>
+        <div class="modal-header-actions">
+          <button id="btn-weather-locate" class="glass-icon-btn" type="button" title="自动定位" aria-label="自动定位">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="3 11 22 2 13 21 11 13 3 11"/>
+            </svg>
+          </button>
+          <button id="btn-weather-refresh" class="glass-icon-btn" type="button" title="刷新天气" aria-label="刷新天气">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v6h-6"/>
+            </svg>
+          </button>
+          <button class="glass-icon-btn modal-close-btn" type="button" data-close-modal aria-label="关闭">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="weather-detail-scroll">
+        <div class="weather-detail-hero">
+          <div class="weather-detail-hero-left">
+            <h2 id="weather-modal-city" class="weather-modal-city">福州</h2>
+            <div class="weather-modal-temp-line">
+              <span id="weather-modal-temp" class="weather-modal-temp">--°</span>
+              <span id="weather-modal-cond" class="weather-modal-cond">--</span>
+            </div>
+            <div id="weather-modal-sub" class="weather-modal-sub">最高 --° · 最低 --° · 体感 --°</div>
+          </div>
+          <div id="weather-modal-icon" class="weather-modal-icon" aria-hidden="true"></div>
+        </div>
+
+        <div class="weather-section">
+          <div class="weather-section-title">逐小时预报</div>
+          <div id="weather-hourly-strip" class="weather-hourly-strip"></div>
+        </div>
+
+        <div class="weather-detail-columns">
+          <div class="weather-section weather-daily-section">
+            <div class="weather-section-title">7 日预报</div>
+            <div id="weather-daily-list" class="weather-daily-list"></div>
+          </div>
+
+          <div class="weather-section weather-metrics-section">
+            <div class="weather-section-title">空气与气象指标</div>
+            <div id="weather-metrics-grid" class="weather-metrics-grid"></div>
+          </div>
+        </div>
+
+        <div id="weather-updated-at" class="weather-updated-at"></div>
+      </div>
+    </section>
+
+    <!-- 4. Add / Edit Website Dialog -->
+    <section
+      id="modal-site"
+      class="glass-modal modal-compact"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="site-modal-heading"
+      hidden
+    >
+      <header class="modal-header">
+        <h2 id="site-modal-heading" class="modal-title">添加网站</h2>
+        <button class="glass-icon-btn modal-close-btn" type="button" data-close-site-modal aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </header>
+      <form id="site-form" class="modal-form">
+        <div class="site-preview-row">
+          <div id="site-preview-icon" class="site-preview-icon-slot"></div>
+          <div class="site-preview-meta">
+            <div id="site-preview-name" class="site-preview-name">输入网址自动识别</div>
+            <div id="site-preview-host" class="site-preview-host">自动匹配站点名称与图标</div>
+          </div>
+        </div>
+        <label class="field-label">
+          <span>网址 URL</span>
+          <input id="site-url-input" class="glass-input" type="text" required placeholder="例如：github.com 或 zhihu.com" autocomplete="off">
+        </label>
+        <label class="field-label">
+          <span>网站名称（可选，自动匹配）</span>
+          <input id="site-name-input" class="glass-input" type="text" maxlength="32" placeholder="留空则根据网址自动填充" autocomplete="off">
+        </label>
+        <label class="field-label">
+          <span>所属文件夹</span>
+          <select id="site-folder-select" class="glass-input glass-select"></select>
+        </label>
+        <label class="field-label">
+          <span>兜底图标颜色（站点无图标时显示）</span>
+          <div id="site-color-swatches" class="color-swatches-sm"></div>
+        </label>
+        <div class="form-actions">
+          <button id="btn-site-delete" class="glass-danger-btn" type="button" hidden>删除网站</button>
+          <div class="form-actions-right">
+            <button class="glass-chip-btn" type="button" data-close-site-modal>取消</button>
+            <button class="glass-primary-btn" type="submit">保存</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- 5. Settings & Solid Background Sheet -->
+    <section
+      id="modal-settings"
+      class="glass-modal modal-compact"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-modal-title"
+      hidden
+    >
+      <header class="modal-header">
+        <h2 id="settings-modal-title" class="modal-title">外观与设置</h2>
+        <button class="glass-icon-btn modal-close-btn" type="button" data-close-modal aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="settings-body">
+        <div class="settings-group">
+          <div class="settings-label">纯色背景</div>
+          <div id="bg-presets" class="bg-presets"></div>
+          <div class="custom-color-row">
+            <label for="bg-color-picker" class="custom-color-label">自定义纯色</label>
+            <div class="custom-color-controls">
+              <input id="bg-color-picker" class="color-picker-input" type="color" value="#ACA49F" aria-label="选择自定义背景色">
+              <input id="bg-hex-input" class="glass-input hex-input" type="text" value="#ACA49F" maxlength="7" aria-label="十六进制色值">
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <label class="toggle-row">
+            <span>在新标签页打开网站链接</span>
+            <input id="toggle-new-tab" type="checkbox" class="ios-switch">
+          </label>
+          <label class="toggle-row">
+            <span>显示秒针平滑扫动</span>
+            <input id="toggle-smooth-second" type="checkbox" class="ios-switch" checked>
+          </label>
+        </div>
+
+        <div class="settings-group settings-backup">
+          <button id="btn-export-data" class="glass-chip-btn" type="button">导出配置</button>
+          <button id="btn-import-data" class="glass-chip-btn" type="button">导入配置</button>
+          <button id="btn-reset-data" class="glass-chip-btn danger-text" type="button">恢复默认</button>
+          <input id="import-file-input" type="file" accept="application/json" hidden>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Toast feedback -->
+  <div id="toast" class="glass-toast" role="status" aria-live="polite"></div>
+
+  <script src="lunar.js"></script>
+  <script src="weather.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
