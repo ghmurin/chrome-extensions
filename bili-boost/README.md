@@ -27,13 +27,12 @@
 
 ---
 
-## BiliBoost v1.3.0 精准修复方案
+## BiliBoost v1.3.1 精准修复方案
 
-- **4 齿轮丝滑瀑布流引擎**（[`src/feed_guard.js`](./src/feed_guard.js)）：
-  1. **必中干掉 `So(500)` 假睡**：滚动/刷新触发时将 `500ms` 定时器直接压缩至 `16ms`。
-  2. **提前 1.5 屏主动铺卡**：修正 `.load-more-anchor` 判定偏移（`+1200px`）并在锚点距视口不足 1.5 屏时轻推加载，灰骨架屏永远藏在屏幕下方，肉眼不可见。
-  3. **2 批后台预取队列 + `img.decode()` 预解码**：后台提前用 WBI 签名囤好 2 批推荐，并将精确匹配的 `.avif` 封面提前经 `i0.hdslb.com`（HTTP/2）解码进内存，下滑 0 ms 秒出。
-  4. **极简调试日志**：DevTools Console 开启 Verbose 后可查看 `[BiliBoost]` 命中与拦截状态。
+- **丝滑瀑布流引擎**（[`src/feed_guard.js`](./src/feed_guard.js)）：
+  1. **提前 1.5 屏主动铺卡**：修正 `.load-more-anchor` 判定偏移（`+1200px`）并在锚点距视口不足 1.5 屏时轻推加载，让 B站自身的 500ms 等待在屏幕下方提前悄悄跑完，灰骨架屏肉眼不可见（不覆写全局 `setTimeout`，避免误伤页面其他定时器）。
+  2. **2 批后台预取队列 + `img.decode()` 预解码**：后台提前用 WBI 签名囤好 2 批推荐，并将精确匹配的 `.avif` 封面提前经 `i0.hdslb.com`（HTTP/2）解码进内存，下滑 0 ms 秒出。
+  3. **极简调试日志**：DevTools Console 开启 Verbose 后可查看 `[BiliBoost]` 命中与拦截状态。
 - **图床 HTTP/1.1 → HTTP/2 网络层直切**（[`rules_img_h2.json`](./rules_img_h2.json)）：通过 Chrome 原生 `declarativeNetRequest` 将 `i1/i2.hdslb.com` 重定向至 `i0.hdslb.com`，零 JS 开销、不破坏官方预热缓存。
 - **网络层零开销拦截埋点、广告与 P2P 信令**（[`rules_junk.json`](./rules_junk.json)）：原生屏蔽 `data.bilibili.com/log/`、`cm.bilibili.com`、`impression.biligame.com`、首页直播推广以及 `solseed.cn` / `mountaintoys.cn` 的 WebRTC P2P WebSocket。
 - **视频页精准去伪装 PCDN + 防 AV1 软解**（[`src/video_cdn.js`](./src/video_cdn.js)）：仅在视频播放页运行，自动过滤 `mcdn` / `lcdn` / `solseed.cn` / `mountaintoys.cn` / `szbdyd.com`，优先真官方 `upos-*.bilivideo.com`（支持在弹窗一键切换阿里 OSS / 腾讯 COS / 华为云等国内节点），并保留默认悬停预览正常可用。

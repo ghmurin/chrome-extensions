@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BiliBoost - B站精准加速（HTTP/2图床 + 去PCDN）",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "基于真实网络抓包定向优化：将 HTTP/1.1 图床 (i1/i2) 切换至 HTTP/2 (i0)、网络层拦截百余条埋点广告、阻止首页悬停预览偷跑、视频页剔除伪装 PCDN",
   "icons": {
     "16": "icons/icon16.png",
