@@ -1,0 +1,48 @@
+[
+  {
+    "id": 101,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||data.bilibili.com/log/",
+      "initiatorDomains": ["bilibili.com"]
+    }
+  },
+  {
+    "id": 102,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||data.bilibili.com/v2/log/",
+      "initiatorDomains": ["bilibili.com"]
+    }
+  },
+  {
+    "id": 103,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "requestDomains": ["cm.bilibili.com", "impression.biligame.com"],
+      "initiatorDomains": ["bilibili.com"]
+    }
+  },
+  {
+    "id": 104,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||api.live.bilibili.com/xlive/web-interface/v1/webMain/getMoreRecList",
+      "initiatorDomains": ["bilibili.com"]
+    }
+  },
+  {
+    "id": 105,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "requestDomains": ["solseed.cn", "mountaintoys.cn"],
+      "initiatorDomains": ["bilibili.com"],
+      "resourceTypes": ["websocket"]
+    }
+  }
+]

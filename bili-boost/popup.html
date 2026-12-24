@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BiliBoost 精准加速</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="title-row">
+      <span class="logo">⚡</span>
+      <div>
+        <h1>BiliBoost</h1>
+        <p class="subtitle">基于抓包定向优化 · 零负担版</p>
+      </div>
+    </div>
+    <span class="version">v1.3.0</span>
+  </header>
+
+  <section class="status-card">
+    <div class="status-top">
+      <span class="status-label">当前视频节点</span>
+      <span id="hostBadge" class="badge neutral">首页 / 未播放</span>
+    </div>
+    <div id="hostName" class="host-name">在视频播放页自动展示真实命中节点</div>
+  </section>
+
+  <section class="panel">
+    <div class="cdn-row">
+      <label for="cdnMode">视频页 CDN 策略</label>
+      <select id="cdnMode">
+        <option value="auto">智能优选 (剔除 mcdn / solseed / mountaintoys)</option>
+        <option value="ali">强制阿里 OSS (upos-sz-mirrorali)</option>
+        <option value="cos">强制腾讯 COS (upos-sz-mirrorcos)</option>
+        <option value="hw">强制华为云 (upos-sz-mirrorhw)</option>
+        <option value="estgoss">强制阿里直连 (upos-sz-estgoss)</option>
+        <option value="estgcos">强制腾讯直连 (upos-sz-estgcos)</option>
+        <option value="origin">原始节点 (不修改)</option>
+      </select>
+    </div>
+
+    <div class="toggle-list">
+      <label class="toggle-item">
+        <div>
+          <div class="toggle-title">下滑提前预取下一批 (0ms 绕过等待)</div>
+          <div class="toggle-desc">后台提前拉好下一屏推荐与封面，下滑/换一换秒出</div>
+        </div>
+        <input type="checkbox" id="prefetchFeed" />
+      </label>
+
+      <label class="toggle-item">
+        <div>
+          <div class="toggle-title">图床升级 HTTP/2 (i1/i2 → i0)</div>
+          <div class="toggle-desc">绕过 HTTP/1.1 6并发排队，封面并行秒开</div>
+        </div>
+        <input type="checkbox" id="imgH2" />
+      </label>
+
+      <label class="toggle-item">
+        <div>
+          <div class="toggle-title">网络层屏蔽埋点与推广 (160+ 请求)</div>
+          <div class="toggle-desc">零 JS 开销拦截 data/cm/直播/游戏推广</div>
+        </div>
+        <input type="checkbox" id="blockJunk" />
+      </label>
+
+      <label class="toggle-item">
+        <div>
+          <div class="toggle-title">原生流畅滚动 (content-visibility)</div>
+          <div class="toggle-desc">跳过屏幕外数千 DOM 节点的重绘</div>
+        </div>
+        <input type="checkbox" id="smoothScroll" />
+      </label>
+
+      <label class="toggle-item">
+        <div>
+          <div class="toggle-title">视频页屏蔽 AV1 软解</div>
+          <div class="toggle-desc">优先 H.264/H.265 显卡硬解，减少掉帧</div>
+        </div>
+        <input type="checkbox" id="blockAv1" />
+      </label>
+
+      <label class="toggle-item">
+        <div>
+          <div class="toggle-title">禁用首页悬停视频预览 (默认关闭)</div>
+          <div class="toggle-desc">保持关闭即可正常使用鼠标悬停预览</div>
+        </div>
+        <input type="checkbox" id="blockHoverPreview" />
+      </label>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <button id="reloadBtn" class="reload-btn">↻ 刷新当前 B站标签页</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "transform": {
+          "host": "i0.hdslb.com"
+        }
+      }
+    },
+    "condition": {
+      "requestDomains": ["i1.hdslb.com", "i2.hdslb.com"],
+      "initiatorDomains": ["bilibili.com"],
+      "resourceTypes": ["image"]
+    }
+  }
+]

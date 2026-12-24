@@ -1,0 +1,24 @@
+/* BiliBoost v1.0.0: Zero-overhead scrolling CSS (no :has() selectors) */
+
+html[data-biliboost-no-preview="1"] .bili-video-card .bili-video-card__image--hover,
+html[data-biliboost-no-preview="1"] .bili-video-card .bili-video-card__preview,
+html[data-biliboost-no-preview="1"] .bili-video-card video,
+html[data-biliboost-no-preview="1"] .bili-feed-card video,
+html[data-biliboost-no-preview="1"] .feed-card video {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+html[data-biliboost-smooth="1"] .bili-feed-card,
+html[data-biliboost-smooth="1"] .feed-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 260px 240px;
+}
+
+html[data-biliboost-smooth="1"] .ad-report,
+html[data-biliboost-smooth="1"] .adcard-content,
+html[data-biliboost-smooth="1"] .floor-single-card,
+html[data-biliboost-smooth="1"] .slide-ad-exp,
+html[data-biliboost-smooth="1"] #slide_ad {
+  display: none !important;
+}
