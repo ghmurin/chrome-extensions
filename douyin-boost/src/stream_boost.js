@@ -499,6 +499,34 @@
       vids.find((v) => v.videoWidth > 0 && v.getBoundingClientRect().width > 100);
     if (active) {
       stats.videoRes = `${active.videoWidth}×${active.videoHeight}`;
+      // Read exact locked gear/codec/fps from React fiber if available
+      try {
+        let el = active;
+        for (let d = 0; d < 6 && el; d++) {
+          const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+          if (fk) {
+            let f = el[fk];
+            for (let s = 0; s < 25 && f; s++) {
+              const p = f.memoizedProps || {};
+              const vid = (p.awemeInfo || p.data || {}).video || p.video;
+              const best = vid?.bitRateList?.[0];
+              if (best) {
+                stats.codec = best.isH265 ? 'H.265' : 'H.264';
+                stats.gear = best.fps >= 50 ? `${best.fps}fps` : (best.gearName || '');
+                if (best.realBitrate || best.bitRate) {
+                  stats.videoKbps = Math.round((best.realBitrate || best.bitRate) / 1000);
+                }
+                break;
+              }
+              f = f.return;
+            }
+            break;
+          }
+          el = el.parentElement;
+        }
+      } catch {
+        // ignore
+      }
     }
     reportStats();
   }, 1500);

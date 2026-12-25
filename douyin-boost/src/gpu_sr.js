@@ -8,7 +8,7 @@
     out vec2 vUv;
     void main() {
       vec2 p = POS[gl_VertexID];
-      vUv = vec2(p.x * 0.5 + 0.5, 1.0 - (p.y * 0.5 + 0.5));
+      vUv = p * 0.5 + 0.5;
       gl_Position = vec4(p, 0.0, 1.0);
     }
   `;
@@ -457,6 +457,7 @@
       try {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.rawTex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
       } catch {
         // Cross-origin tainted video fallback
