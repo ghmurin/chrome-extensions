@@ -35,11 +35,249 @@
     srStatus: '',
   };
 
-  // Expose shared state for gpu_sr.js and debugging
+  // Pre-pruned aweme metadata store for lossless original/max-quality downloading
+  const MAX_AWEME_CACHE = 240;
+  const awemeStore = new Map();
+  let lastActiveAwemeId = '';
+
+  function cleanUrlList(list) {
+    if (!list) return [];
+    const arr = Array.isArray(list) ? list : [list];
+    const out = [];
+    for (const item of arr) {
+      const raw = typeof item === 'string' ? item : item?.src || item?.url || '';
+      if (typeof raw !== 'string') continue;
+      let u = raw.trim();
+      if (!u) continue;
+      if (u.startsWith('//')) u = 'https:' + u;
+      if (u.startsWith('http://')) u = 'https://' + u.slice(7);
+      if (u.startsWith('https://') && !out.includes(u)) out.push(u);
+    }
+    return out;
+  }
+
+  function extractUrlsFromAddr(addr, meta) {
+    const raw = [];
+    if (Array.isArray(addr)) {
+      raw.push(...addr);
+    } else if (addr && typeof addr === 'object') {
+      if (Array.isArray(addr.url_list)) raw.push(...addr.url_list);
+      if (Array.isArray(addr.urlList)) raw.push(...addr.urlList);
+      if (addr.src) raw.push(addr.src);
+      if (addr.playApi) raw.push(addr.playApi);
+    } else if (typeof addr === 'string') {
+      raw.push(addr);
+    }
+    if (meta && typeof meta === 'object') {
+      if (meta.playApi) raw.push(meta.playApi);
+      if (Array.isArray(meta.playAddr)) raw.push(...meta.playAddr);
+    }
+    return cleanUrlList(raw);
+  }
+
+  function extractAwemeRecord(aw) {
+    if (!aw || typeof aw !== 'object') return null;
+    const id = String(aw.aweme_id || aw.awemeId || aw.id || '').trim();
+    if (!id) return null;
+
+    const vid = aw.video || {};
+    const author = aw.author || aw.authorInfo || {};
+    const music = aw.music || {};
+
+    const tracks = [];
+    const seenSig = new Set();
+
+    function pushTrack(addr, meta, source, fallback = false) {
+      const mergedUrls = extractUrlsFromAddr(addr, meta);
+      if (!mergedUrls.length) return;
+      const addrObj = addr && !Array.isArray(addr) && typeof addr === 'object' ? addr : {};
+      const metaObj = meta && typeof meta === 'object' ? meta : {};
+      const width = Number(addrObj.width || metaObj.width || vid.width || 0) || 0;
+      const height = Number(addrObj.height || metaObj.height || vid.height || 0) || 0;
+      const bitrate = Number(metaObj.bit_rate || metaObj.bitRate || metaObj.realBitrate || 0) || 0;
+      const fps = Number(metaObj.FPS || metaObj.fps || 0) || 0;
+      const sizeBytes = Number(addrObj.data_size || addrObj.dataSize || metaObj.data_size || metaObj.dataSize || 0) || 0;
+      const isH266 = metaObj.is_h266 === 1 || metaObj.isH266 === 1 || /h266|vvc/i.test(metaObj.codec_type || '');
+      if (isH266) return;
+      const h265 = metaObj.is_h265 ?? metaObj.isH265;
+      let codec = h265 || source.includes('265') || /265|hevc|hvc1/i.test(metaObj.codec_type || '') ? 'H.265' : 'H.264';
+      if (source.includes('h264')) codec = 'H.264';
+
+      const sig = `${mergedUrls[0].split('?')[0]}#${width}x${height}#${bitrate}`;
+      if (seenSig.has(sig)) return;
+      seenSig.add(sig);
+
+      tracks.push({
+        label: String(metaObj.gear_name || metaObj.gearName || (fallback ? '默认播放' : '视频版本')),
+        width,
+        height,
+        quality: width && height ? `${Math.min(width, height)}p` : '未知',
+        fps,
+        bitrate,
+        size_bytes: sizeBytes,
+        codec,
+        source,
+        urls: mergedUrls,
+      });
+    }
+
+    for (const key of ['bit_rate', 'bitRate', 'bitRateList']) {
+      const list = vid[key];
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) {
+        if (!entry || typeof entry !== 'object') continue;
+        const addr = entry.play_addr || entry.playAddr || null;
+        pushTrack(addr, entry, `video.${key}`);
+      }
+    }
+
+    for (const key of ['play_addr', 'play_addr_h264', 'play_addr_265', 'play_addr_256', 'playAddr', 'playAddrH264', 'playAddr265', 'playApi']) {
+      if (vid[key]) pushTrack(vid[key], {}, `video.${key}`, true);
+    }
+
+    // Sort by largest file size first when available, then resolution, then bitrate
+    tracks.sort((a, b) => {
+      if (a.size_bytes && b.size_bytes && a.size_bytes !== b.size_bytes) {
+        return b.size_bytes - a.size_bytes;
+      }
+      return (b.width * b.height - a.width * a.height) || (b.bitrate - a.bitrate);
+    });
+
+    // Extract video resource URI for /aweme/v1/play/ original probe
+    const uri = String(
+      vid.play_addr?.uri ||
+      vid.playAddr?.uri ||
+      vid.play_addr_h264?.uri ||
+      vid.vid ||
+      vid.uri ||
+      ''
+    ).trim();
+
+    // Extract highest audio / music URL
+    let audioUrl = '';
+    const audioList = vid.bit_rate_audio || vid.bitRateAudio;
+    if (Array.isArray(audioList) && audioList.length > 0) {
+      const sortedA = [...audioList].sort((a, b) => {
+        const ba = a?.audio_meta?.bitrate || a?.bit_rate || 0;
+        const bb = b?.audio_meta?.bitrate || b?.bit_rate || 0;
+        return bb - ba;
+      });
+      const aUrls = cleanUrlList(sortedA[0]?.audio_meta?.url_list?.main_url ? [sortedA[0].audio_meta.url_list.main_url] : sortedA[0]?.play_addr?.url_list);
+      if (aUrls.length) audioUrl = aUrls[0];
+    }
+    if (!audioUrl) {
+      const mUrls = cleanUrlList(music.play_url?.url_list || music.playUrl?.urlList || []);
+      if (mUrls.length) audioUrl = mUrls[0];
+    }
+
+    // Extract watermark-free images for 图文 / 图集
+    const images = [];
+    if (Array.isArray(aw.images) && aw.images.length > 0) {
+      for (const img of aw.images) {
+        const urls = cleanUrlList(img?.url_list || img?.urlList || img?.download_url_list || []);
+        if (urls.length) {
+          images.push({
+            width: Number(img.width || 0) || 0,
+            height: Number(img.height || 0) || 0,
+            url: urls[0],
+            urls,
+          });
+        }
+      }
+    }
+
+    return {
+      aweme_id: id,
+      desc: String(aw.desc || aw.previewTitle || '').trim(),
+      author: String(author.nickname || author.name || '').trim(),
+      uri,
+      is_paid: !!(aw.is_paid_series || aw.series_info?.is_charge),
+      is_gallery: images.length > 0,
+      images,
+      audioUrl,
+      tracks,
+      capturedAt: Date.now(),
+    };
+  }
+
+  function rememberAweme(aw) {
+    const rec = extractAwemeRecord(aw);
+    if (!rec) return;
+    const prev = awemeStore.get(rec.aweme_id);
+    if (prev && prev.tracks.length >= rec.tracks.length && prev.uri && !rec.uri) return;
+    if (awemeStore.size >= MAX_AWEME_CACHE) {
+      const oldest = awemeStore.keys().next().value;
+      if (oldest !== undefined) awemeStore.delete(oldest);
+    }
+    awemeStore.set(rec.aweme_id, rec);
+  }
+
+  function readAwemeFromFiber(startEl) {
+    let el = startEl;
+    for (let d = 0; d < 12 && el; d++) {
+      const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+      if (fk) {
+        let f = el[fk];
+        for (let s = 0; s < 40 && f; s++) {
+          const p = f.memoizedProps || {};
+          const cand = p.awemeInfo || p.aweme || (p.data && (p.data.awemeId || p.data.aweme_id) ? p.data : null);
+          if (cand && (cand.awemeId || cand.aweme_id)) {
+            const id = String(cand.awemeId || cand.aweme_id);
+            const cached = awemeStore.get(id);
+            if (cached && (cached.tracks.length > 0 || cached.images.length > 0)) {
+              return cached;
+            }
+            const parsed = extractAwemeRecord(cand);
+            if (parsed) {
+              rememberAweme(cand);
+              return awemeStore.get(id) || parsed;
+            }
+          }
+          f = f.return;
+        }
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function getAwemeForPlayer(anchorEl) {
+    // 1. Walk React fiber from player / control bar
+    const fromFiber = readAwemeFromFiber(anchorEl);
+    if (fromFiber) {
+      lastActiveAwemeId = fromFiber.aweme_id;
+      return fromFiber;
+    }
+
+    // 2. Try closest xg-video-container's <video>
+    const container = anchorEl?.closest?.('[data-e2e="feed-active-video"], .xgplayer, [class*="player"]') || document;
+    const vidEl = container.querySelector?.('video');
+    if (vidEl) {
+      const fromVid = readAwemeFromFiber(vidEl);
+      if (fromVid) {
+        lastActiveAwemeId = fromVid.aweme_id;
+        return fromVid;
+      }
+    }
+
+    // 3. URL match (/video/123 or ?modal_id=123)
+    const m = location.href.match(/\/(?:video|note)\/(\d{10,30})|[?&](?:modal_id|aweme_id)=(\d{10,30})/);
+    const urlId = m ? (m[1] || m[2]) : '';
+    if (urlId && awemeStore.has(urlId)) return awemeStore.get(urlId);
+
+    // 4. Last active or most recently captured aweme
+    if (lastActiveAwemeId && awemeStore.has(lastActiveAwemeId)) return awemeStore.get(lastActiveAwemeId);
+    const all = Array.from(awemeStore.values());
+    return all.length ? all[all.length - 1] : null;
+  }
+
+  // Expose shared state for gpu_sr.js, downloader_ui.js and debugging
   window.__DOUYINBOOST__ = {
     getConfig: () => cfg,
     getStats: () => stats,
     reportStats,
+    getAwemeForPlayer,
+    getAwemeStoreSize: () => awemeStore.size,
   };
 
   function reportStats(extra) {
@@ -210,6 +448,10 @@
     '/aweme/v1/web/aweme/detail',
     '/aweme/v1/web/aweme/post',
     '/aweme/v1/web/aweme/favorite',
+    '/aweme/v1/web/aweme/listcollection',
+    '/aweme/v1/web/collects/video/list',
+    '/aweme/v1/web/mix/aweme',
+    '/aweme/v1/web/history/read',
     '/aweme/v1/web/aweme/related',
     '/aweme/v1/web/general/search',
   ];
@@ -261,6 +503,7 @@
 
   function optimizeAweme(aw) {
     if (!aw || typeof aw !== 'object') return;
+    rememberAweme(aw);
     const vid = aw.video;
     if (!vid || typeof vid !== 'object') return;
 
