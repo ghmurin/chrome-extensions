@@ -40,3 +40,314 @@ canvas.douyinboost-sr-canvas {
   content-visibility: auto;
   contain-intrinsic-size: 240px 320px;
 }
+
+/* DouyinBoost Native Player Download Icon */
+xg-right-grid .douyinboost-dl-icon {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 2px;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.9);
+  transition: color 0.15s ease, transform 0.15s ease;
+  position: relative;
+}
+
+xg-right-grid .douyinboost-dl-icon:hover {
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.douyinboost-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.douyinboost-dl-dot {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fe2c55;
+  box-shadow: 0 0 6px #fe2c55;
+}
+
+.douyinboost-dl-icon.is-downloading .douyinboost-dl-dot {
+  display: block;
+  animation: dyb-pulse 1s infinite ease-in-out;
+}
+
+@keyframes dyb-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.75); }
+}
+
+/* Native-styled Dark Glass Download Popover */
+.douyinboost-dl-panel {
+  position: fixed !important;
+  z-index: 2147483645 !important;
+  width: 330px;
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  background: rgba(22, 24, 35, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #f3f4f6;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+.douyinboost-dl-panel * {
+  box-sizing: border-box;
+}
+
+.dyb-dl-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dyb-dl-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.dyb-dl-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dyb-dl-sub {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.58);
+  margin-top: 2px;
+}
+
+.dyb-dl-close {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 4px;
+  line-height: 1;
+}
+
+.dyb-dl-close:hover {
+  color: #ffffff;
+}
+
+.dyb-dl-threads {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+}
+
+.dyb-thread-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.dyb-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dyb-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.dyb-pill.active {
+  background: rgba(254, 44, 85, 0.22);
+  border-color: rgba(254, 44, 85, 0.75);
+  color: #ff6b86;
+  font-weight: 600;
+}
+
+.dyb-dl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dyb-track-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+button.dyb-track-card:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.dyb-track-card.is-rec {
+  background: rgba(254, 44, 85, 0.11);
+  border-color: rgba(254, 44, 85, 0.45);
+}
+
+.dyb-track-card.is-rec:hover {
+  background: rgba(254, 44, 85, 0.18);
+  border-color: rgba(254, 44, 85, 0.75);
+}
+
+.dyb-track-card.is-loading,
+.dyb-track-card.is-muted {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.dyb-track-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.dyb-track-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.dyb-track-detail {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dyb-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.dyb-tag.rec {
+  background: #fe2c55;
+  color: #ffffff;
+}
+
+.dyb-tag.probing {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+
+.dyb-track-go {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.dyb-track-card.is-rec .dyb-track-go {
+  background: #fe2c55;
+}
+
+.dyb-dl-progress {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.dyb-prog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.dyb-prog-cancel {
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dyb-prog-cancel:hover {
+  background: rgba(254, 44, 85, 0.3);
+  color: #fff;
+}
+
+.dyb-prog-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.dyb-prog-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #fe2c55, #ff6b86);
+  transition: width 0.18s linear;
+}
+
+.dyb-prog-fill.is-done {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.dyb-prog-meta {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  margin-top: 5px;
+}
+
+.dyb-dl-empty {
+  color: rgba(255, 255, 255, 0.7);
+  padding: 8px 0;
+}
