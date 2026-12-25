@@ -214,12 +214,52 @@
     if (warmPool.length > 80) warmPool.splice(0, warmPool.length - 80);
   }
 
-  // 2-batch FIFO speculative prefetch queue
+  // 2-batch FIFO speculative prefetch queue with sequential fill & bvid deduplication
   const MAX_QUEUE = 2;
+  const MAX_SEEN_BVIDS = 500;
   const prefetchQueue = [];
+  const seenBvids = new Set();
   let lastTemplateParams = null;
   let nextFreshIdx = 2;
   let nextFetchRow = 4;
+  let prefetchPumpRunning = false;
+
+  function recordSeenKey(key) {
+    if (!key) return;
+    if (seenBvids.size >= MAX_SEEN_BVIDS) {
+      const oldest = seenBvids.values().next().value;
+      if (oldest !== undefined) seenBvids.delete(oldest);
+    }
+    seenBvids.add(key);
+  }
+
+  function seedSeenFromDom() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    try {
+      const links = document.querySelectorAll(
+        '.bili-feed-card a[href*="/video/BV"], .feed-card a[href*="/video/BV"]'
+      );
+      for (const a of links) {
+        const m = String(a.href || '').match(/\/video\/(BV[a-zA-Z0-9]+)/);
+        if (m) recordSeenKey(m[1]);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function dedupeItems(items) {
+    if (!Array.isArray(items)) return [];
+    seedSeenFromDom();
+    const kept = [];
+    for (const item of items) {
+      const key = item?.bvid || (item?.id != null ? `id:${item.id}` : '');
+      if (key && seenBvids.has(key)) continue;
+      if (key) recordSeenKey(key);
+      kept.push(item);
+    }
+    return kept;
+  }
 
   function fetchOneBatch(baseParams) {
     const params = {
@@ -253,8 +293,11 @@
         if (json?.code !== 0 || !Array.isArray(json?.data?.item) || json.data.item.length === 0) {
           return null;
         }
-        normalizeAndPrewarmCovers(json.data.item);
-        log(`prefetch ready (idx=${idx}, items=${json.data.item.length}, queue=${prefetchQueue.length})`);
+        const deduped = dedupeItems(json.data.item);
+        if (deduped.length === 0) return null;
+        json.data.item = deduped;
+        normalizeAndPrewarmCovers(deduped);
+        log(`prefetch ready (idx=${idx}, items=${deduped.length}, queue=${prefetchQueue.length})`);
         return { text: JSON.stringify(json), status: resp.status, statusText: resp.statusText };
       } catch {
         return null;
@@ -263,10 +306,21 @@
   }
 
   function fillPrefetchQueue(baseParams) {
-    if (!cfg.prefetchFeed || !isHomePage) return;
-    while (prefetchQueue.length < MAX_QUEUE) {
-      prefetchQueue.push(fetchOneBatch(baseParams));
-    }
+    if (!cfg.prefetchFeed || !isHomePage || prefetchPumpRunning) return;
+    if (prefetchQueue.length >= MAX_QUEUE) return;
+    prefetchPumpRunning = true;
+    (async () => {
+      try {
+        while (cfg.prefetchFeed && isHomePage && prefetchQueue.length < MAX_QUEUE) {
+          const batchPromise = fetchOneBatch(baseParams || lastTemplateParams);
+          prefetchQueue.push(batchPromise);
+          const result = await batchPromise;
+          if (!result) break;
+        }
+      } finally {
+        prefetchPumpRunning = false;
+      }
+    })();
   }
 
   if (isHomePage) {
@@ -328,7 +382,15 @@
       resp
         .clone()
         .json()
-        .then((j) => normalizeAndPrewarmCovers(j?.data?.item))
+        .then((j) => {
+          if (Array.isArray(j?.data?.item)) {
+            for (const item of j.data.item) {
+              const key = item?.bvid || (item?.id != null ? `id:${item.id}` : '');
+              if (key) recordSeenKey(key);
+            }
+          }
+          normalizeAndPrewarmCovers(j?.data?.item);
+        })
         .catch(() => {});
       fillPrefetchQueue(lastTemplateParams);
       return resp;

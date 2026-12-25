@@ -93,7 +93,7 @@
     return parsed.toString();
   }
 
-  function optimizeStream(item) {
+  function optimizeStream(item, fallbackOfficialHost) {
     if (!item || typeof item !== 'object' || cfg.cdnMode === 'origin') return item;
 
     const all = [];
@@ -125,6 +125,15 @@
         if (sw && !rewritten.includes(sw)) rewritten.push(sw);
       }
       ordered = [...rewritten, ...clean, ...pcdn];
+    } else if (clean.length === 0 && fallbackOfficialHost) {
+      // Auto mode fallback: when every URL for this stream (e.g. HEVC) is PCDN,
+      // synthesize an official UPOS/CDN candidate at the front and keep PCDN as backup.
+      const rewritten = [];
+      for (const u of pcdn) {
+        const sw = swapHost(u, fallbackOfficialHost);
+        if (sw && !rewritten.includes(sw)) rewritten.push(sw);
+      }
+      ordered = [...rewritten, ...pcdn];
     } else {
       ordered = [...clean, ...pcdn];
     }
@@ -143,6 +152,54 @@
     return item;
   }
 
+  function pickFallbackOfficialHost(dash) {
+    let firstOfficial = '';
+    const lists = [dash?.video, dash?.audio];
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        const urls = [
+          item?.baseUrl || item?.base_url,
+          ...(item?.backupUrl || item?.backup_url || []),
+        ];
+        for (const u of urls) {
+          const host = safeUrl(u)?.hostname || '';
+          if (!host || isPcdnHost(host)) continue;
+          if (isUposHost(host)) return host;
+          if (!firstOfficial) firstOfficial = host;
+        }
+      }
+    }
+    return firstOfficial || CDN_HOSTS.cos;
+  }
+
+  function updateActiveHost(host) {
+    if (!host || host === stats.activeHost) return;
+    stats.activeHost = host;
+    const info = classifyHost(host);
+    stats.hostTag = info.tag;
+    stats.hostLevel = info.level;
+    reportStats();
+  }
+
+  // Observe real .m4s media fetches so the popup reflects the actual streaming host
+  // (e.g. HEVC vs H.264) rather than assuming dash.video[0].
+  try {
+    if (typeof PerformanceObserver === 'function') {
+      const po = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const name = entry?.name || '';
+          if (!name.includes('.m4s')) continue;
+          const host = safeUrl(name)?.hostname || '';
+          if (host) updateActiveHost(host);
+        }
+      });
+      po.observe({ type: 'resource', buffered: true });
+    }
+  } catch {
+    // ignore
+  }
+
   function processPlayInfo(payload) {
     if (!payload || typeof payload !== 'object') return payload;
     const data = payload.data || payload.result || payload;
@@ -154,20 +211,24 @@
       dash.video = dash.video.filter((v) => v.codecid !== 13 || !nonAv1Ids.has(v.id));
     }
 
+    const fallbackOfficialHost = pickFallbackOfficialHost(dash);
+
     if (Array.isArray(dash.video)) {
-      dash.video.forEach(optimizeStream);
-      const firstUrl = dash.video[0]?.baseUrl || dash.video[0]?.base_url;
-      const host = safeUrl(firstUrl)?.hostname || '';
-      if (host) {
-        stats.activeHost = host;
-        const info = classifyHost(host);
-        stats.hostTag = info.tag;
-        stats.hostLevel = info.level;
+      dash.video.forEach((item) => optimizeStream(item, fallbackOfficialHost));
+      if (!stats.activeHost) {
+        const firstUrl = dash.video[0]?.baseUrl || dash.video[0]?.base_url;
+        const host = safeUrl(firstUrl)?.hostname || '';
+        if (host) {
+          stats.activeHost = host;
+          const info = classifyHost(host);
+          stats.hostTag = info.tag;
+          stats.hostLevel = info.level;
+        }
       }
     }
 
     if (Array.isArray(dash.audio)) {
-      dash.audio.forEach(optimizeStream);
+      dash.audio.forEach((item) => optimizeStream(item, fallbackOfficialHost));
     }
 
     reportStats();
