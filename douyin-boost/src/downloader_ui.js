@@ -4,8 +4,10 @@
   window.__DOUYINBOOST_DL_UI__ = true;
 
   const THREADS_KEY = '__douyinboost_dl_threads__';
+  const AUTO_DL_KEY = '__douyinboost_dl_auto_largest__';
   let selectedThreads = Number(localStorage.getItem(THREADS_KEY) || '8');
   if (![4, 8, 16].includes(selectedThreads)) selectedThreads = 8;
+  let autoDownloadLargest = localStorage.getItem(AUTO_DL_KEY) !== '0'; // default ON: auto-download largest video
 
   let reqSeq = 1;
   const pendingReqs = new Map();
@@ -161,7 +163,7 @@
     panel.addEventListener('mousedown', (e) => e.stopPropagation());
     panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
 
-    if (!aweme || (!aweme.tracks?.length && !aweme.images?.length)) {
+    if (!aweme || (!aweme.tracks?.length && !aweme.images?.length && !aweme.uri)) {
       panel.innerHTML = `
         <div class="dyb-dl-head">
           <div class="dyb-dl-title">极速原片下载</div>
@@ -189,7 +191,10 @@
         <button class="dyb-dl-close" title="关闭">✕</button>
       </div>
       <div class="dyb-dl-threads">
-        <span>多线程并发</span>
+        <label class="dyb-auto-toggle" title="探测完成后自动下载体积最大的视频版本">
+          <input type="checkbox" class="dyb-auto-chk" ${autoDownloadLargest ? 'checked' : ''} />
+          <span>默认下载最大</span>
+        </label>
         <div class="dyb-thread-pills">
           ${[4, 8, 16]
             .map(
@@ -204,6 +209,10 @@
     `;
 
     panel.querySelector('.dyb-dl-close').addEventListener('click', closePanel);
+    panel.querySelector('.dyb-auto-chk')?.addEventListener('change', (e) => {
+      autoDownloadLargest = Boolean(e.target.checked);
+      localStorage.setItem(AUTO_DL_KEY, autoDownloadLargest ? '1' : '0');
+    });
     panel.querySelectorAll('.dyb-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedThreads = Number(btn.dataset.threads);
@@ -297,13 +306,13 @@
       const cards = [];
 
       // 1. Original file candidate
-      if (aweme.tracks?.length) {
+      if (aweme.tracks?.length || aweme.uri) {
         if (isProbing) {
           cards.push(`
             <div class="dyb-track-card is-loading">
               <div class="dyb-track-info">
                 <div class="dyb-track-name">原片探测 <span class="dyb-tag probing">MP4核验中…</span></div>
-                <div class="dyb-track-detail">正在探测 /aweme/v1/play/ 原始画质与真实码率</div>
+                <div class="dyb-track-detail">${autoDownloadLargest ? '正在比对体积，探测完成后自动下载最大版本' : '正在探测 /aweme/v1/play/ 原始画质与真实码率'}</div>
               </div>
             </div>
           `);
@@ -321,7 +330,7 @@
               <div class="dyb-track-info">
                 <div class="dyb-track-name">
                   原片无水印
-                  ${isRec ? '<span class="dyb-tag rec">推荐下载</span>' : '<span class="dyb-tag">原片</span>'}
+                  ${isRec ? '<span class="dyb-tag rec">最大 · 推荐</span>' : '<span class="dyb-tag">原片</span>'}
                 </div>
                 <div class="dyb-track-detail">${esc(detailParts.join(' · '))}</div>
               </div>
@@ -350,18 +359,23 @@
           formatBitrate(highest.bitrate),
           formatBytes(highest.size_bytes),
         ].filter(Boolean);
-        cards.push(`
+        const highestCard = `
           <button class="dyb-track-card ${isRec ? 'is-rec' : ''}" data-action="dl-highest">
             <div class="dyb-track-info">
               <div class="dyb-track-name">
                 平台最高画质
-                ${isRec ? '<span class="dyb-tag rec">推荐下载</span>' : '<span class="dyb-tag">满血版</span>'}
+                ${isRec ? '<span class="dyb-tag rec">最大 · 推荐</span>' : '<span class="dyb-tag">满血版</span>'}
               </div>
               <div class="dyb-track-detail">${esc(detailParts.join(' · '))}</div>
             </div>
             <span class="dyb-track-go">下载</span>
           </button>
-        `);
+        `;
+        if (isRec) {
+          cards.unshift(highestCard);
+        } else {
+          cards.push(highestCard);
+        }
       }
 
       // 3. Gallery watermark-free images (图文)
@@ -421,21 +435,42 @@
       });
     }
 
+    function maybeAutoStartLargest(probeData) {
+      if (!autoDownloadLargest) return;
+      const bestTrack =
+        probeData?.recommended === 'original' && probeData?.original?.available && probeData?.original?.track
+          ? probeData.original.track
+          : probeData?.highest || (probeData?.original?.available ? probeData.original.track : null);
+      if (bestTrack?.urls?.length) {
+        const label = probeData?.recommended === 'original' ? '原片' : '最高画质';
+        startTrackDownload(bestTrack, label);
+      }
+    }
+
     // Render immediately with highest track, then probe original + MP4 moov in background
+    const canProbeVideo = Boolean(aweme.tracks?.length || aweme.uri);
     const cachedProbe = probeCache.get(aweme.aweme_id);
     if (cachedProbe) {
       renderTracks(cachedProbe, false);
+      maybeAutoStartLargest(cachedProbe);
     } else {
-      renderTracks({ highest: aweme.tracks?.[0] || null }, Boolean(aweme.tracks?.length));
-      if (aweme.tracks?.length) {
+      renderTracks({ highest: aweme.tracks?.[0] || null }, canProbeVideo);
+      if (canProbeVideo) {
         const res = await sendBridgeRequest('PROBE_AWEME', aweme);
         if (res?.ok) {
           probeCache.set(aweme.aweme_id, res);
           if (openPanel === panel) {
             renderTracks(res, false);
+            maybeAutoStartLargest(res);
           }
         } else if (openPanel === panel) {
-          renderTracks({ highest: aweme.tracks?.[0] || null, original: { available: false, message: res?.error || '探测失败' } }, false);
+          const fallback = {
+            highest: aweme.tracks?.[0] || null,
+            original: { available: false, message: res?.error || '探测失败' },
+            recommended: 'highest',
+          };
+          renderTracks(fallback, false);
+          maybeAutoStartLargest(fallback);
         }
       }
     }

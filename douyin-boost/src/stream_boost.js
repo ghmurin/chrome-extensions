@@ -41,9 +41,11 @@
   let lastActiveAwemeId = '';
 
   function cleanUrlList(list) {
-    if (!Array.isArray(list)) return [];
+    if (!list) return [];
+    const arr = Array.isArray(list) ? list : [list];
     const out = [];
-    for (const raw of list) {
+    for (const item of arr) {
+      const raw = typeof item === 'string' ? item : item?.src || item?.url || '';
       if (typeof raw !== 'string') continue;
       let u = raw.trim();
       if (!u) continue;
@@ -52,6 +54,25 @@
       if (u.startsWith('https://') && !out.includes(u)) out.push(u);
     }
     return out;
+  }
+
+  function extractUrlsFromAddr(addr, meta) {
+    const raw = [];
+    if (Array.isArray(addr)) {
+      raw.push(...addr);
+    } else if (addr && typeof addr === 'object') {
+      if (Array.isArray(addr.url_list)) raw.push(...addr.url_list);
+      if (Array.isArray(addr.urlList)) raw.push(...addr.urlList);
+      if (addr.src) raw.push(addr.src);
+      if (addr.playApi) raw.push(addr.playApi);
+    } else if (typeof addr === 'string') {
+      raw.push(addr);
+    }
+    if (meta && typeof meta === 'object') {
+      if (meta.playApi) raw.push(meta.playApi);
+      if (Array.isArray(meta.playAddr)) raw.push(...meta.playAddr);
+    }
+    return cleanUrlList(raw);
   }
 
   function extractAwemeRecord(aw) {
@@ -67,19 +88,19 @@
     const seenSig = new Set();
 
     function pushTrack(addr, meta, source, fallback = false) {
-      if (!addr || typeof addr !== 'object') return;
-      const urls = cleanUrlList(addr.url_list || addr.urlList || addr.playApi ? [addr.playApi] : []);
-      const mergedUrls = cleanUrlList([...(addr.url_list || addr.urlList || []), ...(addr.playApi ? [addr.playApi] : [])]);
+      const mergedUrls = extractUrlsFromAddr(addr, meta);
       if (!mergedUrls.length) return;
-      const width = Number(addr.width || meta.width || 0) || 0;
-      const height = Number(addr.height || meta.height || 0) || 0;
-      const bitrate = Number(meta.bit_rate || meta.bitRate || meta.realBitrate || 0) || 0;
-      const fps = Number(meta.FPS || meta.fps || 0) || 0;
-      const sizeBytes = Number(addr.data_size || addr.dataSize || 0) || 0;
-      const isH266 = meta.is_h266 === 1 || meta.isH266 === 1 || /h266|vvc/i.test(meta.codec_type || '');
+      const addrObj = addr && !Array.isArray(addr) && typeof addr === 'object' ? addr : {};
+      const metaObj = meta && typeof meta === 'object' ? meta : {};
+      const width = Number(addrObj.width || metaObj.width || vid.width || 0) || 0;
+      const height = Number(addrObj.height || metaObj.height || vid.height || 0) || 0;
+      const bitrate = Number(metaObj.bit_rate || metaObj.bitRate || metaObj.realBitrate || 0) || 0;
+      const fps = Number(metaObj.FPS || metaObj.fps || 0) || 0;
+      const sizeBytes = Number(addrObj.data_size || addrObj.dataSize || metaObj.data_size || metaObj.dataSize || 0) || 0;
+      const isH266 = metaObj.is_h266 === 1 || metaObj.isH266 === 1 || /h266|vvc/i.test(metaObj.codec_type || '');
       if (isH266) return;
-      const h265 = meta.is_h265 ?? meta.isH265;
-      let codec = h265 || source.includes('265') || /265|hevc|hvc1/i.test(meta.codec_type || '') ? 'H.265' : 'H.264';
+      const h265 = metaObj.is_h265 ?? metaObj.isH265;
+      let codec = h265 || source.includes('265') || /265|hevc|hvc1/i.test(metaObj.codec_type || '') ? 'H.265' : 'H.264';
       if (source.includes('h264')) codec = 'H.264';
 
       const sig = `${mergedUrls[0].split('?')[0]}#${width}x${height}#${bitrate}`;
@@ -87,7 +108,7 @@
       seenSig.add(sig);
 
       tracks.push({
-        label: String(meta.gear_name || meta.gearName || (fallback ? '默认播放' : '视频版本')),
+        label: String(metaObj.gear_name || metaObj.gearName || (fallback ? '默认播放' : '视频版本')),
         width,
         height,
         quality: width && height ? `${Math.min(width, height)}p` : '未知',
@@ -105,16 +126,22 @@
       if (!Array.isArray(list)) continue;
       for (const entry of list) {
         if (!entry || typeof entry !== 'object') continue;
-        const addr = entry.play_addr || entry.playAddr || (entry.playApi ? { url_list: [entry.playApi], width: entry.width, height: entry.height, data_size: entry.dataSize } : null);
+        const addr = entry.play_addr || entry.playAddr || null;
         pushTrack(addr, entry, `video.${key}`);
       }
     }
 
-    for (const key of ['play_addr', 'play_addr_h264', 'play_addr_265', 'play_addr_256', 'playAddr', 'playAddrH264', 'playAddr265']) {
+    for (const key of ['play_addr', 'play_addr_h264', 'play_addr_265', 'play_addr_256', 'playAddr', 'playAddrH264', 'playAddr265', 'playApi']) {
       if (vid[key]) pushTrack(vid[key], {}, `video.${key}`, true);
     }
 
-    tracks.sort((a, b) => (b.width * b.height - a.width * a.height) || (b.bitrate - a.bitrate));
+    // Sort by largest file size first when available, then resolution, then bitrate
+    tracks.sort((a, b) => {
+      if (a.size_bytes && b.size_bytes && a.size_bytes !== b.size_bytes) {
+        return b.size_bytes - a.size_bytes;
+      }
+      return (b.width * b.height - a.width * a.height) || (b.bitrate - a.bitrate);
+    });
 
     // Extract video resource URI for /aweme/v1/play/ original probe
     const uri = String(
@@ -421,6 +448,10 @@
     '/aweme/v1/web/aweme/detail',
     '/aweme/v1/web/aweme/post',
     '/aweme/v1/web/aweme/favorite',
+    '/aweme/v1/web/aweme/listcollection',
+    '/aweme/v1/web/collects/video/list',
+    '/aweme/v1/web/mix/aweme',
+    '/aweme/v1/web/history/read',
     '/aweme/v1/web/aweme/related',
     '/aweme/v1/web/general/search',
   ];

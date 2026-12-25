@@ -187,17 +187,20 @@ async function probeRangeHead(url) {
 
 function recommendTrack(highest, original) {
   if (!original?.available || !original?.track) return 'highest';
+  if (!highest) return 'original';
   const o = original.track;
-  const hPx = (highest?.width || 0) * (highest?.height || 0);
+  const hSize = Number(highest.size_bytes || 0);
+  const oSize = Number(o.size_bytes || 0);
+  // Default to the largest video file when sizes are known
+  if (oSize > 0 && hSize > 0) {
+    return oSize >= hSize ? 'original' : 'highest';
+  }
+  const hPx = (highest.width || 0) * (highest.height || 0);
   const oPx = (o.width || 0) * (o.height || 0);
   if (oPx > 0 && hPx > 0) {
-    if (oPx > hPx) return 'original';
-    if (oPx < hPx) return 'highest';
+    return oPx >= hPx ? 'original' : 'highest';
   }
-  if ((o.size_bytes || 0) > (highest?.size_bytes || 0) * 1.05) {
-    return 'original';
-  }
-  return 'highest';
+  return oSize > hSize ? 'original' : 'highest';
 }
 
 async function probeAweme(aweme) {
