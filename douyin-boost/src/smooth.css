@@ -1,0 +1,42 @@
+/* DouyinBoost: GPU SR overlay & clean rendering */
+canvas.douyinboost-sr-canvas {
+  position: absolute !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
+  background: transparent !important;
+  image-rendering: auto !important;
+}
+
+.douyinboost-split-handle {
+  position: fixed !important;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(254, 44, 85, 0.92);
+  box-shadow: 0 0 10px rgba(254, 44, 85, 0.7);
+  z-index: 2147483640 !important;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.douyinboost-split-badge {
+  position: fixed !important;
+  top: 64px;
+  z-index: 2147483641 !important;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font: 600 12px/1.3 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  color: #fff;
+  background: rgba(15, 16, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Lazy content-visibility for profile / search video grid cards */
+[data-e2e="user-post-list"] li,
+[data-e2e="user-like-list"] li {
+  content-visibility: auto;
+  contain-intrinsic-size: 240px 320px;
+}

@@ -1,0 +1,78 @@
+{
+  "manifest_version": 3,
+  "name": "DouyinBoost - 抖音满血画质 + 实时GPU超分 + 去PCDN",
+  "version": "1.0.0",
+  "description": "基于真实 HAR 抓包深度优化：强制解锁服务器最高画质与最高码率（4K/2K 60fps + 128k 音轨）、WebGL2 实时多阶 GPU 超分去块（支持分屏对比）、屏蔽 PCDN 探测、剔除推荐流直播/广告、激进预加载",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "DouyinBoost 满血画质",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "declarativeNetRequest",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://*.douyin.com/*",
+    "https://*.douyinvod.com/*",
+    "https://*.zijieapi.com/*",
+    "https://*.ndcpp.com/*",
+    "https://*.bytegecko.com/*",
+    "https://*.bytednsdoc.com/*",
+    "https://*.applogcdn.com/*",
+    "https://*.ibytedapm.com/*"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "block_pcdn",
+        "enabled": true,
+        "path": "rules_pcdn.json"
+      },
+      {
+        "id": "block_junk",
+        "enabled": true,
+        "path": "rules_junk.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.douyin.com/*"
+      ],
+      "js": [
+        "src/stream_boost.js",
+        "src/gpu_sr.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.douyin.com/*"
+      ],
+      "js": [
+        "src/bridge.js"
+      ],
+      "css": [
+        "src/smooth.css"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ]
+}

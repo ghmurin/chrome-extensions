@@ -1,0 +1,65 @@
+[
+  {
+    "id": 101,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||mcs.zijieapi.com^",
+      "initiatorDomains": ["douyin.com"]
+    }
+  },
+  {
+    "id": 102,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||mon.zijieapi.com^",
+      "initiatorDomains": ["douyin.com"]
+    }
+  },
+  {
+    "id": 103,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||lf-static.applogcdn.com^",
+      "initiatorDomains": ["douyin.com"]
+    }
+  },
+  {
+    "id": 104,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||lf3-short.ibytedapm.com^",
+      "initiatorDomains": ["douyin.com"]
+    }
+  },
+  {
+    "id": 105,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||www-hj.douyin.com/aweme/v1/web/brand/ad/impression/",
+      "initiatorDomains": ["douyin.com"]
+    }
+  },
+  {
+    "id": 106,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||lf3-static.bytednsdoc.com/obj/eden-cn/*/douyin_web/index-ad-",
+      "initiatorDomains": ["douyin.com"]
+    }
+  },
+  {
+    "id": 107,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||lf-normal-gr-sourcecdn.bytegecko.com/obj/byte-gurd-source-gr/game_pc_h5/",
+      "initiatorDomains": ["douyin.com"]
+    }
+  }
+]

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DouyinBoost</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <div class="title">DouyinBoost <span class="ver">v1.0</span></div>
+        <div class="sub">满血画质 · 实时GPU超分 · 去PCDN</div>
+      </div>
+    </div>
+  </header>
+
+  <section class="stats-card" id="statsCard">
+    <div class="stat-row">
+      <span class="k">当前视频</span>
+      <span class="v mono" id="stRes">等待播放...</span>
+    </div>
+    <div class="stat-row">
+      <span class="k">实际码率 / 音轨</span>
+      <span class="v mono" id="stBitrate">-</span>
+    </div>
+    <div class="stat-row">
+      <span class="k">CDN 节点</span>
+      <span class="v mono" id="stHost">-</span>
+    </div>
+    <div class="stat-row">
+      <span class="k">GPU 超分状态</span>
+      <span class="v mono" id="stSr">-</span>
+    </div>
+    <div class="stat-row">
+      <span class="k">已净化</span>
+      <span class="v mono" id="stFiltered">直播 0 · 广告 0 · 劫持 0 条</span>
+    </div>
+  </section>
+
+  <section class="group">
+    <div class="group-title">实时 GPU 超分画质引擎（WebGL2）</div>
+    <div class="seg" id="srModeSeg">
+      <button data-mode="vivid">极锐通透</button>
+      <button data-mode="cinema">自然超清</button>
+      <button data-mode="anime">动漫/游戏</button>
+      <button data-mode="off">关闭</button>
+    </div>
+    <div class="slider-row">
+      <span>锐化强度</span>
+      <input type="range" id="srStrength" min="0.2" max="1.2" step="0.05" value="0.78" />
+      <span class="mono val" id="srStrengthVal">0.78</span>
+    </div>
+    <label class="toggle">
+      <span>
+        <strong>左右分屏对比</strong>
+        <small>快捷键 Alt+S · 拖动红线对比原画与超分</small>
+      </span>
+      <input type="checkbox" id="splitCompare" />
+    </label>
+  </section>
+
+  <section class="group">
+    <div class="group-title">源流劫持与网络加速</div>
+    <label class="toggle">
+      <span>
+        <strong>强制最高画质 &amp; 最高码率</strong>
+        <small>解锁 4K/2K 60fps H.265 · 剔除糊档 · 锁 128k 音轨</small>
+      </span>
+      <input type="checkbox" id="maxQuality" />
+    </label>
+    <label class="toggle">
+      <span>
+        <strong>彻底屏蔽 PCDN 调度</strong>
+        <small>拦截 vc-gate-edge.ndcpp.com · 写死 openPCDN=false</small>
+      </span>
+      <input type="checkbox" id="blockPcdn" />
+    </label>
+    <label class="toggle">
+      <span>
+        <strong>激进预加载（20s / 60s 缓冲）</strong>
+        <small>匹配高速宽带，上下滑秒开、拖进度条不转圈</small>
+      </span>
+      <input type="checkbox" id="boostPreload" />
+    </label>
+    <label class="toggle">
+      <span>
+        <strong>推荐流剔除直播间 &amp; 广告</strong>
+        <small>接口层过滤 cell_room / is_ads，省去 24MB 偷跑流</small>
+      </span>
+      <input type="checkbox" id="filterLiveAds" />
+    </label>
+    <label class="toggle">
+      <span>
+        <strong>屏蔽埋点、监控与小游戏预载</strong>
+        <small>拦截 mcs/mon.zijieapi.com（严格放行风控签名）</small>
+      </span>
+      <input type="checkbox" id="blockJunk" />
+    </label>
+  </section>
+
+  <footer class="ftr">
+    <span>改源流开关后刷新抖音生效 · 超分设置实时生效</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

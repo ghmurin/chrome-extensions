@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||vc-gate-edge.ndcpp.com^",
+      "initiatorDomains": ["douyin.com"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||ndcpp.com^",
+      "initiatorDomains": ["douyin.com"]
+    }
+  }
+]
