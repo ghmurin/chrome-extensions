@@ -29,6 +29,19 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// Only authorize one media submission per real player click.
+let submitUntil = 0;
+let probeUntil = 0;
+window.addEventListener('click', e => {
+  if (!e.isTrusted) return;
+  if (e.target.closest?.('.douyinboost-dl-icon')) {
+    probeUntil = Date.now() + 3000;
+    submitUntil = Date.now() + 35000;
+  } else if (e.target.closest?.('.douyinboost-dl-panel button[data-action]')) {
+    submitUntil = Date.now() + 3000;
+  }
+}, true);
+
 window.addEventListener('message', (e) => {
   if (e.source !== window || e.data?.source !== 'DOUYINBOOST_MAIN') return;
   const d = e.data;
@@ -41,6 +54,13 @@ window.addEventListener('message', (e) => {
     });
   } else if (d.type === 'DL_REQUEST') {
     const reqId = d.reqId;
+    if (d.action === 'PROBE_AWEME') {
+      if (Date.now() > probeUntil) return;
+      probeUntil = 0;
+    } else if (['START_DOWNLOAD','DOWNLOAD_BATCH_IMAGES'].includes(d.action)) {
+      if (Date.now() > submitUntil) return;
+      submitUntil = 0;
+    } else if (d.action !== 'CANCEL_DOWNLOAD') return;
     chrome.runtime
       .sendMessage({ type: d.action, payload: d.payload, reqId })
       .then((res) => {

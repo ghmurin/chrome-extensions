@@ -1,18 +1,16 @@
+importScripts('probe.js');
 const DEFAULT_CONFIG = {
-  maxQuality: true,       // 强制最高画质 & 最高码率 & 128k 音轨
-  blockPcdn: true,        // 屏蔽 PCDN 调度 (vc-gate-edge.ndcpp.com + openPCDN=false)
-  boostPreload: true,     // 激进预加载与大缓存窗口 (20s/60s)
-  filterLiveAds: true,    // 推荐流剔除直播间与广告卡片
-  blockJunk: true,        // 拦截 AppLog / Slardar 埋点与小游戏预载
-  srMode: 'vivid',        // 'vivid' (极锐通透) | 'cinema' (自然超清) | 'anime' (动漫游戏) | 'off'
-  srStrength: 0.78,       // 超分锐化强度 0.2 ~ 1.2
-  splitCompare: false,    // 左右分屏对比 (Alt+S)
+  maxQuality: true, // 强制最高画质 & 最高码率 & 128k 音轨
+  blockPcdn: true, // 屏蔽 PCDN 调度 (vc-gate-edge.ndcpp.com + openPCDN=false)
+  boostPreload: true, // 激进预加载与大缓存窗口 (20s/60s)
+  filterLiveAds: true, // 推荐流剔除直播间与广告卡片
+  blockJunk: true, // 拦截 AppLog / Slardar 埋点与小游戏预载
+  srMode: 'vivid', // 'vivid' (极锐通透) | 'cinema' (自然超清) | 'anime' (动漫游戏) | 'off'
+  srStrength: 0.78, // 超分锐化强度 0.2 ~ 1.2
+  splitCompare: false, // 左右分屏对比 (Alt+S)
 };
 
 const tabStats = new Map();
-const blobUrlByDownloadId = new Map();
-let creatingOffscreen = null;
-
 async function syncRulesets(cfg) {
   const enableRulesetIds = [];
   const disableRulesetIds = [];
@@ -28,7 +26,7 @@ async function syncRulesets(cfg) {
   }
 }
 
-// Ensure offscreen fetches to Douyin/ByteDance CDNs carry Referer: https://www.douyin.com/
+// Ensure probe requests to Douyin/ByteDance CDNs carry Referer: https://www.douyin.com/
 async function ensureRefererRule() {
   try {
     await chrome.declarativeNetRequest.updateDynamicRules({
@@ -39,11 +37,10 @@ async function ensureRefererRule() {
           priority: 1,
           action: {
             type: 'modifyHeaders',
-            requestHeaders: [
-              { header: 'Referer', operation: 'set', value: 'https://www.douyin.com/' },
-            ],
+            requestHeaders: [{ header: 'Referer', operation: 'set', value: 'https://www.douyin.com/' }],
           },
           condition: {
+            initiatorDomains: [chrome.runtime.id],
             requestDomains: [
               'douyin.com',
               'douyinvod.com',
@@ -62,32 +59,6 @@ async function ensureRefererRule() {
   } catch {
     // ignore
   }
-}
-
-async function ensureOffscreen() {
-  if (await chrome.offscreen.hasDocument()) return;
-  if (creatingOffscreen) {
-    await creatingOffscreen;
-    return;
-  }
-  creatingOffscreen = chrome.offscreen
-    .createDocument({
-      url: 'offscreen.html',
-      reasons: ['BLOBS'],
-      justification: 'Multi-threaded HTTP Range video download and MP4 moov metadata probing',
-    })
-    .finally(() => {
-      creatingOffscreen = null;
-    });
-  await creatingOffscreen;
-}
-
-function sanitizeFilename(name) {
-  return String(name || 'douyin_video')
-    .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 120) || 'douyin_video';
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -116,17 +87,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   tabStats.delete(tabId);
 });
 
-chrome.downloads.onChanged.addListener((delta) => {
-  if (!delta.state) return;
-  if (delta.state.current === 'complete' || delta.state.current === 'interrupted') {
-    const blobUrl = blobUrlByDownloadId.get(delta.id);
-    if (blobUrl) {
-      blobUrlByDownloadId.delete(delta.id);
-      chrome.runtime.sendMessage({ target: 'offscreen', type: 'REVOKE_BLOB_URL', blobUrl }).catch(() => {});
-    }
-  }
-});
-
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'REPORT_STATS' && sender.tab?.id != null) {
     const prev = tabStats.get(sender.tab.id) || {};
@@ -140,93 +100,152 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
 
-  if (msg?.type === 'PROBE_AWEME') {
-    ensureOffscreen()
-      .then(() =>
-        chrome.runtime.sendMessage({
-          target: 'offscreen',
-          type: 'PROBE_AWEME',
-          payload: msg.payload,
-        })
-      )
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
-    return true;
-  }
-
-  if (msg?.type === 'START_DOWNLOAD') {
-    const tabId = sender.tab?.id;
-    const safeName = sanitizeFilename(msg.payload?.filename);
-    ensureOffscreen()
-      .then(() =>
-        chrome.runtime.sendMessage({
-          target: 'offscreen',
-          type: 'START_DOWNLOAD',
-          payload: { ...msg.payload, filename: safeName, tabId },
-        })
-      )
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
-    return true;
-  }
-
-  if (msg?.type === 'CANCEL_DOWNLOAD') {
-    chrome.runtime
-      .sendMessage({ target: 'offscreen', type: 'CANCEL_DOWNLOAD', payload: msg.payload })
-      .then((res) => sendResponse(res))
-      .catch(() => sendResponse({ ok: true }));
-    return true;
-  }
-
-  if (msg?.type === 'DOWNLOAD_BATCH_IMAGES') {
-    const items = Array.isArray(msg.payload?.items) ? msg.payload.items : [];
-    Promise.all(
-      items.map((item) =>
-        chrome.downloads.download({
-          url: item.url,
-          filename: sanitizeFilename(item.filename),
-          conflictAction: 'uniquify',
-          saveAs: false,
-        })
-      )
-    )
-      .then((ids) => sendResponse({ ok: true, count: ids.length }))
-      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
-    return true;
-  }
-
-  if (msg?.type === 'SAVE_BLOB_URL') {
-    chrome.downloads
-      .download({
-        url: msg.blobUrl,
-        filename: sanitizeFilename(msg.filename),
-        conflictAction: 'uniquify',
-        saveAs: false,
-      })
-      .then((downloadId) => {
-        blobUrlByDownloadId.set(downloadId, msg.blobUrl);
-        sendResponse({ ok: true, downloadId });
-      })
-      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
-    return true;
-  }
-
-  if (msg?.type === 'SAVE_DIRECT_URL') {
-    chrome.downloads
-      .download({
-        url: msg.url,
-        filename: sanitizeFilename(msg.filename),
-        conflictAction: 'uniquify',
-        saveAs: false,
-      })
-      .then((downloadId) => sendResponse({ ok: true, downloadId }))
-      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
-    return true;
-  }
-
-  if (msg?.type === 'OFFSCREEN_DL_EVENT' && msg.tabId != null) {
-    chrome.tabs.sendMessage(msg.tabId, { type: 'DL_EVENT', event: msg.event }).catch(() => {});
-    sendResponse({ ok: true });
-    return;
-  }
+  if (sender.tab?.id == null || sender.origin !== 'https://www.douyin.com') return;
+  handle(msg, sender.tab.id).then(sendResponse, (e) => sendResponse({ ok: false, error: e.message }));
+  return true;
 });
+
+const FLUX = 'nfdefdofgcinknlahjlpblekbfdfbnmm';
+const session = chrome.storage.session;
+const request = (data) => chrome.runtime.sendMessage(FLUX, data);
+const mediaDomains = [
+  'douyin.com',
+  'douyinvod.com',
+  'byteimg.com',
+  'zjcdn.com',
+  'pstatp.com',
+  'snssdk.com',
+  'amemv.com',
+  'toutiaovod.com',
+  'douyinpic.com',
+  'douyincdn.com',
+  'bytedance.com',
+  'bytecdn.cn',
+  'ibytedtos.com',
+  'volccdn.com',
+  'douyinstatic.com',
+];
+function allowed(url) {
+  try {
+    const u = new URL(url);
+    return (
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      mediaDomains.some((d) => u.hostname === d || u.hostname.endsWith('.' + d))
+    );
+  } catch {
+    return false;
+  }
+}
+function filename(raw) {
+  const ext = /\.(mp4|mp3|m4a|webp)$/i.exec(raw)?.[0];
+  if (!ext) throw Error('不支持的媒体格式');
+  return (
+    (raw
+      .slice(0, -ext.length)
+      .replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ')
+      .trim()
+      .replace(/^\.+/, '')
+      .slice(0, 72) || 'douyin') + ext
+  );
+}
+async function report(event) {
+  const { token, ...data } = event;
+  const route = (await session.get(token))[token];
+  if (!route) return;
+  if (['done', 'error', 'cancelled'].includes(data.status)) await session.remove(token);
+  await chrome.tabs
+    .sendMessage(route.tabId, { type: 'DL_EVENT', event: { ...data, jobId: route.jobId } })
+    .catch(() => {});
+}
+chrome.runtime.onMessageExternal.addListener((m, s, reply) => {
+  if (s.id !== FLUX || m.type !== 'FLUX_EVENT') return;
+  report(m.event).then(() => reply(true));
+  return true;
+});
+const nativeChecks = new Map();
+function nativeState(id) {
+  const check = (nativeChecks.get(id) || Promise.resolve())
+    .catch(() => {})
+    .then(() => checkNative(id))
+    .finally(() => {
+      if (nativeChecks.get(id) === check) nativeChecks.delete(id);
+    });
+  nativeChecks.set(id, check);
+  return check;
+}
+async function checkNative(id) {
+  const key = 'native:' + id;
+  const token = (await session.get(key))[key];
+  if (!token) return;
+  const [d] = await chrome.downloads.search({ id });
+  if (d?.state === 'in_progress') return;
+  await session.remove(key);
+  await report({
+    token,
+    status: d?.state === 'complete' ? 'done' : d?.error === 'USER_CANCELED' ? 'cancelled' : 'error',
+    total: d?.bytesReceived,
+    error: d?.error,
+  });
+}
+chrome.downloads.onChanged.addListener((d) => {
+  if (d.state) nativeState(d.id);
+});
+async function handle({ type, payload: p }, tabId) {
+  if (type === 'PROBE_AWEME') {
+    if (p.tracks?.[0]?.urls?.length && !allowed(p.tracks[0].urls[0])) throw Error('不支持的媒体地址');
+    return probeAweme(p);
+  }
+  if (type === 'CANCEL_DOWNLOAD') {
+    const all = await session.get(null);
+    const token = Object.keys(all).find((k) => all[k].tabId === tabId && all[k].jobId === p.jobId);
+    if (!token) return { ok: false };
+    const native = Object.keys(all).find((k) => all[k] === token);
+    if (!native) return request({ type: 'FLUX_CANCEL', token });
+    await chrome.downloads.cancel(Number(native.slice(7)));
+    return { ok: true };
+  }
+  if (!['START_DOWNLOAD', 'DOWNLOAD_BATCH_IMAGES'].includes(type)) throw Error('未知请求');
+  const images = type === 'DOWNLOAD_BATCH_IMAGES';
+  const items = images ? p.items : [p];
+  if (!Array.isArray(items) || !items.length || items.length > 100) throw Error('无效任务');
+  // Only fall back before submitting. A lost acknowledgement must not duplicate a download.
+  const ready = await request({ type: 'FLUX_PING' }).catch(() => null);
+  if (ready && !ready.ok) throw Error(ready.error);
+  for (const item of items) {
+    const urls = [...new Set([item.url, ...(item.fallbackUrls || [])].filter(allowed))].slice(0, 12);
+    if (!urls.length) throw Error('不支持的媒体地址');
+    const name = filename(item.filename);
+    const token = crypto.randomUUID();
+    if (!images) await session.set({ [token]: { tabId, jobId: p.jobId } });
+    try {
+      if (ready) {
+        const res = await request({
+          type: 'FLUX_START',
+          token,
+          urls,
+          filename: name,
+          threads: item.threads,
+          native: images,
+        });
+        if (!res?.ok) throw Error(res?.error || '流汐未确认任务');
+      } else {
+        const id = await chrome.downloads.download({
+          url: urls[0],
+          filename: name,
+          conflictAction: 'uniquify',
+        });
+        if (!images) {
+          await session.set({ ['native:' + id]: token });
+          await report({ token, status: 'native' });
+          await nativeState(id);
+        }
+      }
+    } catch (e) {
+      await session.remove(token);
+      throw e;
+    }
+  }
+  return { ok: true, count: items.length };
+}

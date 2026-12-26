@@ -16,7 +16,7 @@
 
   let openPanel = null;
   let openAnchor = null;
-  let currentJobId = null;
+
 
   function sendBridgeRequest(action, payload) {
     return new Promise((resolve) => {
@@ -51,8 +51,7 @@
       if (fn) fn(ev);
       if (ev.status === 'done' || ev.status === 'error' || ev.status === 'cancelled') {
         activeJobListeners.delete(ev.jobId);
-        if (currentJobId === ev.jobId) currentJobId = null;
-        updateAllIconStates(false);
+        updateAllIconStates(activeJobListeners.size > 0);
       }
     }
   });
@@ -228,13 +227,11 @@
     const bodyEl = panel.querySelector('.dyb-dl-body');
     const progEl = panel.querySelector('.dyb-dl-progress');
 
+    let panelJob;
     function startTrackDownload(track, labelTag, ext = 'mp4', mimeType = 'video/mp4') {
       if (!track?.urls?.length) return;
       const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      if (currentJobId) {
-        sendBridgeRequest('CANCEL_DOWNLOAD', { jobId: currentJobId });
-      }
-      currentJobId = jobId;
+      panelJob = jobId;
       updateAllIconStates(true);
 
       const resTag = track.quality && track.quality !== '未知' ? track.quality : labelTag;
@@ -244,11 +241,11 @@
       progEl.style.display = 'block';
       progEl.innerHTML = `
         <div class="dyb-prog-top">
-          <span class="dyb-prog-status">正在连接 (${selectedThreads} 线程)…</span>
+          <span class="dyb-prog-status">正在提交下载…</span>
           <button class="dyb-prog-cancel">取消</button>
         </div>
         <div class="dyb-prog-bar"><div class="dyb-prog-fill" style="width:0%"></div></div>
-        <div class="dyb-prog-meta">准备分片下载…</div>
+        <div class="dyb-prog-meta">优先使用流汐</div>
       `;
       positionPanel(panel, anchorEl);
 
@@ -258,24 +255,29 @@
       });
 
       activeJobListeners.set(jobId, (ev) => {
-        if (!document.body.contains(progEl)) return;
+        if (panelJob !== jobId || !document.body.contains(progEl)) return;
         const fill = progEl.querySelector('.dyb-prog-fill');
         const statusEl = progEl.querySelector('.dyb-prog-status');
         const metaEl = progEl.querySelector('.dyb-prog-meta');
 
-        if (ev.status === 'downloading') {
+        if (['queued','probing','native'].includes(ev.status)) {
+          statusEl.textContent = {queued:'流汐 · 排队中',probing:'流汐 · 正在检查资源',native:'Chrome 正在下载'}[ev.status];
+          metaEl.textContent = '可在下载面板查看';
+        } else if (ev.status === 'downloading') {
           fill.style.width = `${ev.percent || 0}%`;
-          statusEl.textContent = `高速下载中 ${ev.percent || 0}% · ${formatSpeed(ev.speedBps)}`;
+          statusEl.textContent = `流汐 · 下载中 ${ev.percent || 0}% · ${formatSpeed(ev.speedBps)}`;
           metaEl.textContent = `${formatBytes(ev.downloaded)} / ${formatBytes(ev.total)} · ${ev.threads}线程 ${formatEta(ev.etaSec)}`;
+        } else if (ev.status === 'paused') {
+          statusEl.textContent = '已暂停 · 在流汐面板继续';
         } else if (ev.status === 'saving') {
           fill.style.width = '99%';
-          statusEl.textContent = '合并分片并保存文件…';
+          statusEl.textContent = '正在保存到下载目录…';
           metaEl.textContent = `平均速度 ${formatSpeed(ev.speedBps)}`;
         } else if (ev.status === 'done') {
           fill.style.width = '100%';
           fill.classList.add('is-done');
           statusEl.textContent = '✓ 已保存到下载文件夹';
-          metaEl.textContent = `${formatBytes(ev.total)} · 均速 ${formatSpeed(ev.speedBps)}`;
+          metaEl.textContent = formatBytes(ev.total);
           cancelBtn.style.display = 'none';
         } else if (ev.status === 'cancelled') {
           statusEl.textContent = '已取消下载';
@@ -295,6 +297,11 @@
         filename,
         threads: selectedThreads,
         mimeType,
+      }).then(res => {
+        if (res?.ok) return;
+        activeJobListeners.get(jobId)?.({status:'error',error:res?.error});
+        activeJobListeners.delete(jobId);
+        updateAllIconStates(activeJobListeners.size > 0);
       });
     }
 
@@ -431,12 +438,12 @@
           filename: buildFilename(aweme, `图${String(i + 1).padStart(2, '0')}`, 'webp'),
         }));
         const res = await sendBridgeRequest('DOWNLOAD_BATCH_IMAGES', { items });
-        go.textContent = res?.ok ? `✓ 已下${res.count}张` : '失败';
+        go.textContent = res?.ok ? `✓ 已提交${res.count}张` : '失败';
       });
     }
 
     function maybeAutoStartLargest(probeData) {
-      if (!autoDownloadLargest) return;
+      if (!autoDownloadLargest || panelJob) return;
       const bestTrack =
         probeData?.recommended === 'original' && probeData?.original?.available && probeData?.original?.track
           ? probeData.original.track
@@ -449,7 +456,8 @@
 
     // Render immediately with highest track, then probe original + MP4 moov in background
     const canProbeVideo = Boolean(aweme.tracks?.length || aweme.uri);
-    const cachedProbe = probeCache.get(aweme.aweme_id);
+    const cached = probeCache.get(aweme.aweme_id);
+    const cachedProbe = cached?.expires > Date.now() && cached.data;
     if (cachedProbe) {
       renderTracks(cachedProbe, false);
       maybeAutoStartLargest(cachedProbe);
@@ -458,7 +466,8 @@
       if (canProbeVideo) {
         const res = await sendBridgeRequest('PROBE_AWEME', aweme);
         if (res?.ok) {
-          probeCache.set(aweme.aweme_id, res);
+          if (probeCache.size >= 30) probeCache.delete(probeCache.keys().next().value);
+          probeCache.set(aweme.aweme_id, {data:res,expires:Date.now()+60000});
           if (openPanel === panel) {
             renderTracks(res, false);
             maybeAutoStartLargest(res);

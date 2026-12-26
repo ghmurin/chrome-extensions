@@ -1,8 +1,3 @@
-// DouyinBoost Offscreen Engine:
-// 1. MP4 moov/tkhd/mdhd/stsd metadata probe (adaptive 256KB -> 1MB Range reads)
-// 2. Original file (/aweme/v1/play/) probe & smart recommendation
-// 3. Multi-threaded HTTP Range chunked downloader (4 / 8 / 16 threads)
-
 const RANGE_TIERS = [262144, 1048576]; // 256 KB, then 1 MB
 const CODEC_MAP = {
   avc1: 'H.264',
@@ -12,7 +7,7 @@ const CODEC_MAP = {
   av01: 'AV1',
 };
 
-const activeJobs = new Map(); // jobId -> { abort: AbortController, tabId }
+
 
 function readAscii(bytes, start, len) {
   let s = '';
@@ -123,9 +118,23 @@ async function mp4Metadata(url) {
           credentials: 'include',
           signal: AbortSignal.timeout(10000),
         });
-        if (!res.ok && res.status !== 206) continue;
-        const buf = new Uint8Array(await res.arrayBuffer());
-        const metadata = parseMp4Bytes(buf.subarray(0, maxBytes));
+        if (res.status !== 206 || Number(res.headers.get('content-length')) > maxBytes) {
+          await res.body?.cancel();
+          continue;
+        }
+        const reader = res.body.getReader();
+        const buf = new Uint8Array(maxBytes);
+        let position = 0;
+        try {
+          while (position < maxBytes) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const part = value.subarray(0, maxBytes - position);
+            buf.set(part, position);
+            position += part.length;
+          }
+        } finally { await reader.cancel().catch(() => {}); }
+        const metadata = parseMp4Bytes(buf.subarray(0, position));
         if (metadata.width && metadata.height) {
           return metadata;
         }
@@ -256,220 +265,3 @@ async function probeAweme(aweme) {
     recommended,
   };
 }
-
-function emitProgress(tabId, event) {
-  chrome.runtime.sendMessage({ type: 'OFFSCREEN_DL_EVENT', tabId, event }).catch(() => {});
-}
-
-async function fetchChunkWithRetry(url, start, end, signal, maxRetries = 4) {
-  let lastErr;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-    try {
-      const res = await fetch(url, {
-        headers: { Range: `bytes=${start}-${end}` },
-        credentials: 'include',
-        signal,
-      });
-      if (res.status !== 206 && res.status !== 200) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const buf = new Uint8Array(await res.arrayBuffer());
-      const expected = end - start + 1;
-      if (res.status === 200 && buf.byteLength > expected) {
-        return buf.subarray(start, end + 1);
-      }
-      return buf;
-    } catch (err) {
-      lastErr = err;
-      if (signal.aborted) throw err;
-      if (attempt < maxRetries) {
-        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
-      }
-    }
-  }
-  throw lastErr || new Error('Chunk download failed');
-}
-
-async function runMultiThreadDownload({ jobId, tabId, url, fallbackUrls = [], filename, threads = 8, mimeType = 'video/mp4' }) {
-  const abort = new AbortController();
-  activeJobs.set(jobId, { abort, tabId });
-
-  try {
-    emitProgress(tabId, { jobId, status: 'probing', percent: 0, speedBps: 0, downloaded: 0, total: 0, threads });
-
-    const candidates = [url, ...fallbackUrls].filter(Boolean);
-    let chosenUrl = url;
-    let head = null;
-    for (const cand of candidates) {
-      const h = await probeRangeHead(cand);
-      if (h.ok || h.status === 206 || h.status === 200) {
-        head = h;
-        chosenUrl = h.url || cand;
-        break;
-      }
-    }
-
-    const total = head?.size_bytes || 0;
-    const supportsRange = Boolean(head?.supportsRange);
-
-    // Fallback to direct Chrome download if server doesn't support Range or file is tiny (< 1 MB)
-    if (!supportsRange || total < 1024 * 1024) {
-      emitProgress(tabId, { jobId, status: 'saving', percent: 99, speedBps: 0, downloaded: total, total, threads: 1 });
-      const res = await chrome.runtime.sendMessage({
-        type: 'SAVE_DIRECT_URL',
-        url: chosenUrl,
-        filename,
-      });
-      if (!res?.ok) throw new Error(res?.error || 'Direct download failed');
-      emitProgress(tabId, { jobId, status: 'done', percent: 100, speedBps: 0, downloaded: total, total, threads: 1, filename });
-      return;
-    }
-
-    const workerCount = Math.max(1, Math.min(16, Number(threads) || 8));
-    // Dynamic chunk sizing: ~1.5-3MB per chunk, at least workerCount * 2 chunks for load balancing
-    const chunkSize = Math.max(512 * 1024, Math.min(3 * 1024 * 1024, Math.ceil(total / (workerCount * 3))));
-    const ranges = [];
-    for (let start = 0; start < total; start += chunkSize) {
-      const end = Math.min(total - 1, start + chunkSize - 1);
-      ranges.push({ index: ranges.length, start, end });
-    }
-
-    const chunks = new Array(ranges.length);
-    let nextIdx = 0;
-    let downloaded = 0;
-    const startedAt = performance.now();
-    let lastReportAt = startedAt;
-    let lastReportBytes = 0;
-    let smoothSpeed = 0;
-
-    const progressTimer = setInterval(() => {
-      if (abort.signal.aborted) return;
-      const now = performance.now();
-      const dt = Math.max(0.1, (now - lastReportAt) / 1000);
-      const instSpeed = (downloaded - lastReportBytes) / dt;
-      smoothSpeed = smoothSpeed > 0 ? smoothSpeed * 0.6 + instSpeed * 0.4 : instSpeed;
-      lastReportAt = now;
-      lastReportBytes = downloaded;
-      const percent = Math.min(99, Math.round((downloaded / total) * 100));
-      const etaSec = smoothSpeed > 0 ? Math.max(0, (total - downloaded) / smoothSpeed) : 0;
-      emitProgress(tabId, {
-        jobId,
-        status: 'downloading',
-        percent,
-        speedBps: Math.round(smoothSpeed),
-        downloaded,
-        total,
-        etaSec: Math.round(etaSec),
-        threads: workerCount,
-      });
-    }, 200);
-
-    async function worker() {
-      while (true) {
-        if (abort.signal.aborted) return;
-        const myIdx = nextIdx++;
-        if (myIdx >= ranges.length) return;
-        const r = ranges[myIdx];
-        const data = await fetchChunkWithRetry(chosenUrl, r.start, r.end, abort.signal);
-        chunks[r.index] = data;
-        downloaded += data.byteLength;
-      }
-    }
-
-    try {
-      await Promise.all(Array.from({ length: Math.min(workerCount, ranges.length) }, () => worker()));
-    } finally {
-      clearInterval(progressTimer);
-    }
-
-    if (abort.signal.aborted) {
-      emitProgress(tabId, { jobId, status: 'cancelled' });
-      return;
-    }
-
-    const elapsedSec = Math.max(0.1, (performance.now() - startedAt) / 1000);
-    const avgSpeed = Math.round(total / elapsedSec);
-
-    emitProgress(tabId, {
-      jobId,
-      status: 'saving',
-      percent: 99,
-      speedBps: avgSpeed,
-      downloaded: total,
-      total,
-      threads: workerCount,
-    });
-
-    const blob = new Blob(chunks, { type: mimeType });
-    const blobUrl = URL.createObjectURL(blob);
-
-    const saveRes = await chrome.runtime.sendMessage({
-      type: 'SAVE_BLOB_URL',
-      blobUrl,
-      filename,
-    });
-
-    if (!saveRes?.ok) {
-      URL.revokeObjectURL(blobUrl);
-      throw new Error(saveRes?.error || 'Failed to save file');
-    }
-
-    emitProgress(tabId, {
-      jobId,
-      status: 'done',
-      percent: 100,
-      speedBps: avgSpeed,
-      downloaded: total,
-      total,
-      threads: workerCount,
-      filename,
-    });
-  } catch (err) {
-    if (err?.name === 'AbortError' || abort.signal.aborted) {
-      emitProgress(tabId, { jobId, status: 'cancelled' });
-    } else {
-      emitProgress(tabId, { jobId, status: 'error', error: err?.message || String(err) });
-    }
-  } finally {
-    activeJobs.delete(jobId);
-  }
-}
-
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.target !== 'offscreen') return;
-
-  if (msg.type === 'PROBE_AWEME') {
-    probeAweme(msg.payload)
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
-    return true;
-  }
-
-  if (msg.type === 'START_DOWNLOAD') {
-    runMultiThreadDownload(msg.payload);
-    sendResponse({ ok: true, jobId: msg.payload.jobId });
-    return;
-  }
-
-  if (msg.type === 'CANCEL_DOWNLOAD') {
-    const job = activeJobs.get(msg.payload?.jobId);
-    if (job) {
-      job.abort.abort();
-      activeJobs.delete(msg.payload.jobId);
-    }
-    sendResponse({ ok: true });
-    return;
-  }
-
-  if (msg.type === 'REVOKE_BLOB_URL') {
-    if (msg.blobUrl) {
-      try {
-        URL.revokeObjectURL(msg.blobUrl);
-      } catch {
-        // ignore
-      }
-    }
-    sendResponse({ ok: true });
-  }
-});
