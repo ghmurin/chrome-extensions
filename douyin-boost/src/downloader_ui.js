@@ -9,6 +9,7 @@
   let reqSeq = 1;
   const pendingReqs = new Map();
   const activeJobListeners = new Map();
+  const recentSubmissions = new Map();
   const probeCache = new Map(); // aweme_id -> probeResult
 
   let openPanel = null;
@@ -44,6 +45,9 @@
     } else if (e.data.type === 'DL_EVENT') {
       const ev = e.data.event;
       if (!ev?.jobId) return;
+      if (['error','cancelled'].includes(ev.status)) {
+        for (const [key,id] of recentSubmissions) if (id === ev.jobId) recentSubmissions.delete(key);
+      }
       const fn = activeJobListeners.get(ev.jobId);
       if (fn) fn(ev);
       if (ev.status === 'done' || ev.status === 'error' || ev.status === 'cancelled') {
@@ -197,6 +201,12 @@
       return;
     }
     const viaFlux = connection.ok;
+    const needsGrant = viaFlux && connection.needsGrant;
+    if (needsGrant && (aweme.tracks?.length || aweme.uri)) {
+      route.textContent = '流汐已连接 · 请在流汐中授权直写目录后重新打开选源面板';
+      positionPanel(panel, anchorEl);
+      return;
+    }
     const action = viaFlux ? '发送到流汐' : '用 Chrome 下载';
     route.dataset.flux = String(viaFlux);
     route.innerHTML = viaFlux
@@ -224,6 +234,13 @@
       if (sent.has(key)) return;
       setAction(key, '发送中…');
       const jobId = crypto.randomUUID();
+      const submissionKey = aweme.aweme_id && aweme.aweme_id + ':' + key;
+      if (submissionKey) {
+        recentSubmissions.set(submissionKey, jobId);
+        setTimeout(() => {
+          if (recentSubmissions.get(submissionKey) === jobId) recentSubmissions.delete(submissionKey);
+        }, 60000);
+      }
       panelJob = jobId;
       const resTag = track.quality && track.quality !== '未知' ? track.quality : labelTag;
       const codecTag = track.codec && track.codec !== '未知' ? `_${track.codec}` : '';
@@ -233,6 +250,7 @@
       activeJobListeners.set(jobId, (ev) => {
         if (openPanel !== panel) return;
         if (['error', 'cancelled'].includes(ev.status)) setAction(key, null);
+        else if (ev.status === 'done') setAction(key,'已保存');
         else if (!acknowledged) setAction(key, ev.viaFlux ? '已发送' : '已提交');
         if (panelJob !== jobId) return;
         const owner = ev.viaFlux ? '流汐' : 'Chrome 原生';
@@ -253,8 +271,9 @@
         }
       });
       sendBridgeRequest('START_DOWNLOAD', {
-        jobId, url: track.urls[0], fallbackUrls: track.urls.slice(1), filename,
+        jobId, resourceId: aweme.aweme_id ? String(aweme.aweme_id) + ':' + key : undefined, url: track.urls[0], fallbackUrls: track.urls.slice(1), filename,
       }).then(res => {
+        if (!res?.ok && recentSubmissions.get(submissionKey)===jobId) recentSubmissions.delete(submissionKey);
         if (!activeJobListeners.has(jobId)) return;
         if (!res?.ok) {
           activeJobListeners.delete(jobId);
@@ -414,6 +433,11 @@
           : probeData?.highest || (probeData?.original?.available ? probeData.original.track : null);
       if (bestTrack?.urls?.length) {
         const label = bestTrack === probeData?.original?.track ? '原片' : '最高画质';
+        const key = label === '原片' ? 'original' : 'highest';
+        if (aweme.aweme_id && recentSubmissions.has(aweme.aweme_id + ':' + key)) {
+          notify('刚刚已提交，未重复发送。如需再次下载，请手动选择。');
+          return;
+        }
         startTrackDownload(bestTrack, label);
       }
     }
@@ -456,7 +480,7 @@
     icon.setAttribute('title', '选择资源 · 优先交给流汐');
     icon.addEventListener('mouseenter', async () => {
       const state = await sendBridgeRequest('CHECK_FLUX');
-      const dest = state?.ok ? '发送到流汐' : state?.error ? '检查下载设置' : '用 Chrome 下载';
+      const dest = state?.needsGrant ? '流汐待授权' : state?.ok ? '发送到流汐' : state?.error ? '检查下载设置' : '用 Chrome 下载';
       icon.title = autoDownloadLargest ? `自动选择最大版本 · ${dest}` : `选择资源 · ${dest}`;
     });
     icon.innerHTML = `

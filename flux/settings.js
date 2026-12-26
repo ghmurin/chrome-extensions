@@ -12,6 +12,9 @@ async function show() {
     : granted
       ? '保存时无需复制整份文件。直写记录只在流汐面板中显示。'
       : '请重新授权后再下载。为避免额外占用磁盘，不会自动切换到兼容模式。';
+  el('pick').textContent = folder ? '更换目录' : '选择子文件夹';
+  el('pick').classList.toggle('primary', !folder);
+  el('guide').open = !folder;
   el('grant').hidden = !folder || granted;
   el('clear').hidden = !folder;
   await showAuto();
@@ -43,25 +46,36 @@ el('pick').onclick = action(async () => {
   }
   await directorySetting(dir);
 });
-el('grant').onclick = action(() => folder.requestPermission(mode));
+el('grant').onclick = action(async () => {
+  if ((await folder.requestPermission(mode)) !== 'granted') throw Error('目录仍未授权。');
+});
 el('clear').onclick = action(() => directorySetting(null));
 
 const allSites = { origins: ['https://*/*', 'http://*/*'] };
+let expiry;
 async function showAuto() {
   const { auto = true, skipUntil = 0 } = await chrome.storage.local.get(['auto', 'skipUntil']);
   const all = await chrome.permissions.contains(allSites);
   const ready = folder && (await folder.queryPermission(mode)) === 'granted';
+  clearTimeout(expiry);
+  if (skipUntil > Date.now()) expiry = setTimeout(showAuto, skipUntil - Date.now() + 50);
   const state = !auto
     ? '已关闭'
     : skipUntil > Date.now()
       ? '暂停中'
       : !ready
-        ? '请先设置直写目录'
+        ? folder
+          ? '直写目录待授权'
+          : '请先设置直写目录'
         : all
           ? '已开启'
           : '仅已授权网站';
   el('autoStatus').textContent = '自动接管 · ' + state;
-  el('enable').textContent = all ? '启用自动接管' : '授权所有网站并启用';
+  el('enable').textContent = all
+    ? skipUntil > Date.now()
+      ? '恢复接管'
+      : '启用自动接管'
+    : '授权所有网站并启用';
   el('enable').hidden = all && auto && skipUntil <= Date.now();
   el('disable').hidden = !auto;
 }
@@ -83,6 +97,10 @@ chrome.storage.local.get({ threads: 8, excludedSites: [] }).then(({ threads, exc
   el('threads').value = String(threads);
   el('excluded').value = excludedSites.join('\n');
 });
+for (const id of ['threads', 'excluded'])
+  el(id).oninput = () => {
+    el('ruleStatus').textContent = '更改尚未保存';
+  };
 el('saveRules').onclick = async () => {
   try {
     const sites = el('excluded')

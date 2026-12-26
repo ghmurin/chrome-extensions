@@ -6,7 +6,7 @@
   <style>
     body {
       width: min(92%, 540px);
-      margin: 10vh auto;
+      margin: 4vh auto;
       font-size: 15px;
     }
     section {
@@ -22,11 +22,39 @@
     p {
       line-height: 1.8;
     }
+    p:empty {
+      display: none;
+    }
+    textarea,
+    select {
+      font: inherit;
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    #ruleStatus {
+      color: var(--teal);
+    }
     button {
       margin-top: 12px;
     }
   </style>
   <h1>流汐 · 下载设置</h1>
+  <section>
+    <strong id="state" role="status">正在检查目录…</strong>
+    <p id="hint"></p>
+    <button class="primary" id="grant" hidden>重新授权</button>
+    <button class="primary" id="pick">选择子文件夹</button>
+    <button id="clear" hidden>恢复兼容模式</button>
+    <p id="error" role="alert"></p>
+    <details id="guide">
+      <summary>如何选择目录？</summary>
+      <p>
+        在「下载」中创建一个「流汐」子文件夹，双击进入后再选择。Chrome
+        会限制直接选择「下载」根目录。遇到同名文件会自动编号。
+      </p>
+    </details>
+  </section>
   <section>
     <strong id="autoStatus">自动接管</strong>
     <p>
@@ -36,6 +64,8 @@
     <button id="enable" class="primary">授权所有网站并启用</button>
     <button id="disable">关闭接管</button>
     <p id="authError" role="alert"></p>
+  </section>
+  <section>
     <label
       >并发上限（含 DouyinBoost）
       <select id="threads">
@@ -54,24 +84,6 @@
     <button id="saveRules">保存规则</button>
     <p id="ruleStatus" role="status"></p>
   </section>
-  <h2>直写目录</h2>
-  <p>
-    <b>请双击进入「下载」里的「流汐」文件夹，再点「选择」。</b><br />Chrome
-    会拦截「下载」目录本身，并提示含有系统文件。没有子文件夹时可在选择窗口中新建。
-  </p>
-  <section>
-    <strong id="state" role="status">正在检查目录…</strong>
-    <p id="hint"></p>
-    <button class="primary" id="pick">选择子文件夹</button>
-    <button id="grant" hidden>重新授权</button>
-    <button id="clear" hidden>恢复兼容模式</button>
-    <p id="error" role="alert"></p>
-  </section>
-  <p>
-    建议在「下载」中创建一个「流汐」文件夹。Chrome
-    会请求该目录的读写权限。流汐会避开同名文件，自动为新文件编号。
-  </p>
-  <p>自动接管需要可写的直写目录。未授权、版本不明或小于 1 MiB 的下载仍交给 Chrome。</p>
   <script src="directory.js"></script>
   <script src="settings.js"></script>
 </html>

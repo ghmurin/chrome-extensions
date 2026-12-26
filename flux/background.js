@@ -72,6 +72,7 @@ async function submit(task, source) {
   const job = {
     id: crypto.randomUUID(),
     original: task.original,
+    resourceId: typeof task.resourceId === 'string' ? task.resourceId.slice(0,100) : '',
     source,
     token: task.token,
     urls: task.urls,
@@ -110,7 +111,7 @@ function check(id) {
       const [item] = await chrome.downloads.search({ id });
       if (item?.state === 'in_progress') return;
       await session.remove(key);
-      if (job.blob) await engine('release', { id: job.id }).catch(() => {});
+      if (job.blob) await engine('release', { id: job.id, complete: item?.state==='complete' }).catch(() => {});
       const status =
         item?.state === 'complete' ? 'done' : item?.error === 'USER_CANCELED' ? 'cancelled' : 'error';
       await send(job.source, {
@@ -142,7 +143,11 @@ async function cancel(token, source) {
 async function external(m, sender) {
   const { trusted = defaultSource } = await chrome.storage.local.get('trusted');
   if (!sender.id || sender.id !== trusted || sender.tab) throw Error('请在流汐中核对来源扩展 ID');
-  if (m.type === 'FLUX_PING') return { ok: true, version: 1 };
+  if (m.type === 'FLUX_PING') {
+    const folder = await directorySetting();
+    const needsGrant = folder && (await folder.queryPermission({mode:'readwrite'})) !== 'granted';
+    return {ok:true, version:1, needsGrant:!!needsGrant};
+  }
   if (!/^[a-f0-9-]{36}$/.test(m.token)) throw Error('任务标识无效');
   if (m.type === 'FLUX_START') {
     const { threads } = await chrome.storage.local.get({ threads: 8 });

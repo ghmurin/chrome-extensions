@@ -18,11 +18,12 @@
       <path d="M18 8v14m-6-6 6 6 6-6M8 26q5-2 10 0t10 0" />
     </svg>
     <h1>流汐 <small>FLUX</small></h1>
-    <button id="folder">Chrome 下载目录</button>
+    <button id="folder">打开 Chrome 下载目录</button>
   </header>
   <div style="display: flex; justify-content: space-between; align-items: center">
     <button id="directory">下载设置</button><button id="bypass" hidden>暂停接管 5 分钟</button>
   </div>
+  <div id="location" role="status"></div>
   <form>
     <input
       id="url"
@@ -36,7 +37,7 @@
   <nav><button class="chosen" id="all">最近下载</button><button id="active">进行中</button></nav>
   <main></main>
   <details>
-    <summary>来源扩展设置</summary>
+    <summary>高级设置 · 可信扩展</summary>
     <p>仅填写你信任的 DouyinBoost 扩展 ID。可在 Chrome 扩展管理页查看。</p>
     <div>
       <input id="source" aria-label="来源扩展 ID" maxlength="32" /><button id="trust">保存</button>

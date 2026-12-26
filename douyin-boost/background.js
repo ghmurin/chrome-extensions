@@ -204,6 +204,7 @@ async function handle({ type, payload: p }, tabId) {
           token,
           urls,
           filename: name,
+          resourceId: item.resourceId,
           native: images,
         });
         if (!res?.ok) throw Error(res?.error || '流汐未确认任务');
