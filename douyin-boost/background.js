@@ -104,7 +104,11 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.config?.newValue) {
-    syncRulesets({ ...DEFAULT_CONFIG, ...changes.config.newValue });
+    const before = { ...DEFAULT_CONFIG, ...changes.config.oldValue };
+    const after = { ...DEFAULT_CONFIG, ...changes.config.newValue };
+    if (before.blockPcdn !== after.blockPcdn || before.blockJunk !== after.blockJunk) {
+      syncRulesets(after);
+    }
   }
 });
 

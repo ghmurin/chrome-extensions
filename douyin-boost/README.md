@@ -22,3 +22,7 @@
 1. Chrome 打开 `chrome://extensions/` → 开启右上角 **开发者模式** → **加载已解压的扩展程序**；
 2. 选择本目录：`/Users/murin/Documents/chrome-extensions/douyin-boost`；
 3. 刷新 `https://www.douyin.com/`，点击插件图标即可查看实时码率/音轨/超分状态，按 **`Alt + S`** 可随时拖动红线对比原画与 GPU 超分效果。
+
+## v1.1.1
+
+超分优先跟随视频帧刷新，避免两条渲染循环同时运行。强度滑块支持 0.01 步进，调节画质时不再重复更新网络规则。

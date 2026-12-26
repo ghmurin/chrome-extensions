@@ -430,6 +430,12 @@
       return vr;
     }
 
+    reportStatus(srStatus) {
+      if (this.lastStatus === srStatus) return;
+      this.lastStatus = srStatus;
+      window.__DOUYINBOOST__?.reportStats?.({ srStatus });
+    }
+
     renderFrame(force = false) {
       if (!this.alive || this.tainted || document.hidden) return;
       const cfg = getCfg();
@@ -437,7 +443,7 @@
       if (cfg.srMode === 'off') {
         this.canvas.style.display = 'none';
         ensureSplitUI(false);
-        window.__DOUYINBOOST__?.reportStats?.({ srStatus: '已关闭' });
+        this.reportStatus('已关闭');
         return;
       }
 
@@ -464,7 +470,7 @@
         this.tainted = true;
         this.canvas.style.display = 'none';
         ensureSplitUI(false);
-        window.__DOUYINBOOST__?.reportStats?.({ srStatus: 'CORS回退原画' });
+        this.reportStatus('CORS回退原画');
         return;
       }
 
@@ -511,29 +517,22 @@
       this._lastRenderedTime = v.currentTime;
       this._lastCfgHash = JSON.stringify(cfg) + splitRatio;
 
-      window.__DOUYINBOOST__?.reportStats?.({
-        srStatus: `${preset.label} → ${this.canvas.width}×${this.canvas.height}`,
-      });
+      this.reportStatus(`${preset.label} → ${this.canvas.width}×${this.canvas.height}`);
     }
 
     startLoop() {
-      const tickVfc = () => {
+      const video = this.video;
+      const schedule = typeof video.requestVideoFrameCallback === 'function'
+        ? () => { this.vfcId = video.requestVideoFrameCallback(tick); }
+        : () => { this.rafId = requestAnimationFrame(tick); };
+      const tick = () => {
         if (!this.alive) return;
-        this.renderFrame(false);
-        if (typeof this.video.requestVideoFrameCallback === 'function') {
-          this.vfcId = this.video.requestVideoFrameCallback(tickVfc);
-        }
+        this.renderFrame();
+        schedule();
       };
-      if (typeof this.video.requestVideoFrameCallback === 'function') {
-        this.vfcId = this.video.requestVideoFrameCallback(tickVfc);
-      }
-      // Low-frequency fallback to keep paused/resized/split-screen frames updated
-      const tickRaf = () => {
-        if (!this.alive) return;
-        this.renderFrame(false);
-        this.rafId = requestAnimationFrame(tickRaf);
-      };
-      this.rafId = requestAnimationFrame(tickRaf);
+      // Paused videos may have no upcoming frame.
+      this.renderFrame(true);
+      schedule();
     }
 
     destroy() {
@@ -571,9 +570,10 @@
   }
 
   function scanAndAttach() {
+    if (document.hidden) return;
     const target = findActiveVideo();
     if (target === activeVideo) {
-      srInstance?.renderFrame(false);
+      if (target?.paused) srInstance?.renderFrame();
       return;
     }
     if (srInstance) {
@@ -587,6 +587,13 @@
   }
 
   setInterval(scanAndAttach, 400);
+  window.addEventListener('resize', () => srInstance?.renderFrame(true));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      scanAndAttach();
+      srInstance?.renderFrame(true);
+    }
+  });
 
   // Hotkey: Alt+S toggles split-screen comparison
   window.addEventListener('keydown', (e) => {

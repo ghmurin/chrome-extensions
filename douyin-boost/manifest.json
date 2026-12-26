@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DouyinBoost - 抖音满血画质 + 实时GPU超分 + 原片极速下载",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "基于真实 HAR 抓包深度优化：强制解锁 4K/2K 60fps 最高画质、WebGL2 实时 GPU 超分、播放器原生原片探测与多线程极速下载、屏蔽 PCDN 与直播广告",
   "icons": {
     "16": "icons/icon16.png",
