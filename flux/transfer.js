@@ -49,9 +49,16 @@ async function transfer(j, url) {
   try {
     const probe = await openStream(url, signal, { Range: 'bytes=0-0' });
     const info = byteRange(probe);
-    const etag = probe.headers.get('ETag');
-    const parallel =
-      info && info.start === 0 && info.end === 0 && info.total >= MiB && /^".+"$/.test(etag);
+    const validator = rangeValidator((k) => probe.headers.get(k));
+    const parallel = info && info.start === 0 && info.end === 0 && info.total >= MiB && !!validator;
+    const original = j.job.original;
+    if (
+      original &&
+      (!parallel || info.total !== original.size || validator !== original.tag || probe.url !== url)
+    ) {
+      await probe.body?.cancel();
+      throw Error('服务器不支持同版本分片');
+    }
     let whole;
     if (probe.status === 200) whole = probe;
     else {
@@ -138,7 +145,7 @@ async function transfer(j, url) {
           try {
             const r = await openStream(url, signal, {
               Range: 'bytes=' + start + '-' + end,
-              'If-Range': etag,
+              'If-Range': validator,
             });
             const cr = byteRange(r);
             if (
@@ -146,7 +153,7 @@ async function transfer(j, url) {
               cr.start !== start ||
               cr.end !== end ||
               cr.total !== total ||
-              r.headers.get('ETag') !== etag
+              rangeValidator((k) => r.headers.get(k)) !== validator
             ) {
               await r.body?.cancel();
               throw Error('分片位置或版本不符');
@@ -164,6 +171,9 @@ async function transfer(j, url) {
     else await copy(whole, 0, total);
     signal.throwIfAborted();
     if (!downloaded || (total && downloaded !== total)) throw Error('文件长度不符');
+    if (original && !(await worker({ op: 'verify', id: original.id }))?.ok)
+      throw Error('原下载状态已变化');
+    signal.throwIfAborted();
     if (j.dir) {
       j.committing = true;
       emit(j, 'committing', { percent: 100, downloaded, total: downloaded });

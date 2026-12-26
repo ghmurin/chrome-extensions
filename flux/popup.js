@@ -53,14 +53,26 @@ async function refresh() {
       active ? [] : dl.search({ orderBy: ['-startTime'], limit: 30 }),
     ]);
     const list = [];
+    const linked = new Set(
+      (pending || [])
+        .filter((j) => j.status !== 'error')
+        .map((j) => j.nativeId)
+        .filter(Boolean),
+    );
     for (const j of pending || []) {
       if (['saving', 'native'].includes(j.status)) continue;
       if (j.status === 'done') {
         if (!active)
           list.push(
-            row(j.id, j.filename, '已直写 · ' + size(j.total), undefined, {
-              移除记录: () => call('dismiss', { id: j.id }),
-            }),
+            row(
+              j.id,
+              j.filename,
+              (j.nativeId ? '自动接管 · ' : '') + '已直写 · ' + size(j.total),
+              undefined,
+              {
+                移除记录: () => call('dismiss', { id: j.id }),
+              },
+            ),
           );
         continue;
       }
@@ -86,7 +98,13 @@ async function refresh() {
         row(
           j.id,
           j.filename,
-          ['流汐', label, size(j.downloaded), j.speedBps ? size(j.speedBps) + '/s' : '']
+          [
+            j.nativeId ? '自动接管' : '流汐',
+            label,
+            j.threads ? j.threads + ' 路' : '',
+            size(j.downloaded),
+            j.speedBps ? size(j.speedBps) + '/s' : '',
+          ]
             .filter(Boolean)
             .join(' · '),
           j.percent ? j.percent / 100 : null,
@@ -96,9 +114,10 @@ async function refresh() {
     }
     $('active').textContent =
       '进行中 ' +
-      (current.length +
+      (current.filter((d) => !linked.has(d.id)).length +
         (pending || []).filter((j) => !['done', 'error', 'saving', 'native'].includes(j.status)).length);
     for (const d of [...current, ...recent.filter((x) => x.state !== 'in_progress')]) {
+      if (linked.has(d.id)) continue;
       const running = d.state === 'in_progress';
       const actions = {};
       if (running && !d.paused) actions.暂停 = () => dl.pause(d.id);
@@ -123,7 +142,13 @@ async function refresh() {
         row(
           d.id,
           d.filename.split(/[\\/]/).pop(),
-          [d.byExtensionId === chrome.runtime.id ? '流汐' : d.byExtensionName?.split(' - ')[0], status, bytes].filter(Boolean).join(' · '),
+          [
+            d.byExtensionId === chrome.runtime.id ? '流汐' : d.byExtensionName?.split(' - ')[0],
+            status,
+            bytes,
+          ]
+            .filter(Boolean)
+            .join(' · '),
           running ? (d.totalBytes > 0 ? d.bytesReceived / d.totalBytes : null) : undefined,
           actions,
         ),
@@ -185,9 +210,28 @@ refresh();
 setInterval(refresh, 700);
 
 $('directory').onclick = () => chrome.runtime.openOptionsPage();
-directorySetting().then(async (dir) => {
-  if (dir)
-    $('directory').textContent =
-      ((await dir.queryPermission({ mode: 'readwrite' })) === 'granted' ? '直写 · ' : '请重新授权 · ') +
-      dir.name;
-});
+async function showAuto() {
+  const { auto = true, skipUntil = 0 } = await chrome.storage.local.get(['auto', 'skipUntil']);
+  const dir = await directorySetting();
+  const ready = dir && (await dir.queryPermission({ mode: 'readwrite' })) === 'granted';
+  const all = await chrome.permissions.contains({ origins: ['http://*/*', 'https://*/*'] });
+  const paused = skipUntil > Date.now();
+  $('directory').textContent = !auto
+    ? '接管已关 · 设置'
+    : !ready
+      ? '设置直写目录'
+      : paused
+        ? '接管已暂停'
+        : all
+          ? '自动接管 · 已开启'
+          : '仅已授权网站 · 设置';
+  $('bypass').hidden = !auto || !ready;
+  $('bypass').textContent = paused ? '恢复接管' : '暂停接管 5 分钟';
+  if (paused) setTimeout(showAuto, skipUntil - Date.now() + 50);
+}
+$('bypass').onclick = async () => {
+  const { skipUntil = 0 } = await chrome.storage.local.get('skipUntil');
+  await chrome.storage.local.set({ skipUntil: skipUntil > Date.now() ? 0 : Date.now() + 300000 });
+  await showAuto();
+};
+showAuto();

@@ -77,6 +77,7 @@ async function submit(task, source) {
     throw Error('媒体文件名无效');
   const job = {
     id: crypto.randomUUID(),
+    original: task.original,
     source,
     token: task.token,
     urls: task.urls,
@@ -161,6 +162,11 @@ chrome.runtime.onMessageExternal.addListener((m, s, reply) => {
 
 async function internal(m, s) {
   if (s.url === chrome.runtime.getURL('engine.html')) {
+    if (m.op === 'verify') return { ok: !!(await original(m.id)) };
+    if (m.op === 'releaseOriginal') {
+      await releaseOriginal(m.id, m.outcome);
+      return { ok: true };
+    }
     if (m.op === 'stopNative') return chrome.downloads.cancel(m.id);
     if (m.op === 'save') return save(m.job, m.url);
     if (m.op === 'event') return send(m.source, m.event);
@@ -204,3 +210,5 @@ function safeName(u) {
     ? name
     : undefined;
 }
+
+importScripts('directory.js', 'validator.js', 'auto.js');

@@ -23,6 +23,7 @@ async function pump() {
   running = j.started = true;
   try {
     j.dir = await directorySetting();
+    if (j.job.original && !j.dir) throw Error('直写目录不可用');
     if (j.dir && (await j.dir.queryPermission({ mode: 'readwrite' })) !== 'granted')
       throw Error('请在流汐的保存目录设置中重新授权');
     let url;
@@ -45,6 +46,8 @@ async function pump() {
     }
     j.abort.signal.throwIfAborted();
     if (url?.direct) {
+      if (j.job.original)
+        await worker({ op: 'releaseOriginal', id: j.job.original.id, outcome: 'done' });
       if (recentJobs.size >= 20) recentJobs.delete(recentJobs.keys().next().value);
       recentJobs.set(j.job.id, j.view);
       emit(j, 'done', { total: url.total, direct: true });
@@ -57,6 +60,13 @@ async function pump() {
     if (!result?.ok) throw Error(result?.error || '无法保存');
     if (j.abort.signal.aborted) await worker({ op: 'stopNative', id: result.id });
   } catch (e) {
+    if (j.job.original && !j.detached) {
+      const outcome = j.abort.signal.aborted ? 'cancel' : 'resume';
+      const result = await worker({ op: 'releaseOriginal', id: j.job.original.id, outcome }).catch(
+        () => null,
+      );
+      if (result?.ok && outcome === 'resume') e = new Error('已交回 Chrome · ' + e.message);
+    }
     if (!j.abort.signal.aborted) {
       if (recentJobs.size >= 20) recentJobs.delete(recentJobs.keys().next().value);
       recentJobs.set(j.job.id, j.view);
@@ -69,7 +79,11 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m.target !== 'engine') return;
   if (m.op === 'start') {
     const job = m.job;
-    const j = { job, abort: new AbortController(), view: { id: job.id, filename: job.filename } };
+    const j = {
+      job,
+      abort: new AbortController(),
+      view: { id: job.id, filename: job.filename, nativeId: job.original?.id },
+    };
     jobs.set(job.id, j);
     emit(j, 'queued');
     reply({ ok: true, id: job.id });
@@ -77,9 +91,12 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   } else if (m.op === 'list') {
     reply([...jobs.values()].map((j) => j.view).concat([...recentJobs.values()]));
   } else {
-    const j = m.id
-      ? jobs.get(m.id)
-      : [...jobs.values()].find((x) => x.job.token === m.token && x.job.source === m.source);
+    const j =
+      m.op === 'detach'
+        ? [...jobs.values()].find((x) => x.job.original?.id === m.nativeId)
+        : m.id
+          ? jobs.get(m.id)
+          : [...jobs.values()].find((x) => x.job.token === m.token && x.job.source === m.source);
     if (m.op === 'dismiss') recentJobs.delete(m.id);
     if (j && m.op === 'pause' && j.view.status === 'downloading') {
       j.resume = new Promise((resolve) => {
@@ -92,10 +109,13 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
       j.resume = null;
       emit(j, 'downloading');
     }
-    if (j && !j.committing && m.op === 'cancel') {
+    if (j && !j.committing && ['cancel', 'detach'].includes(m.op)) {
+      j.detached = m.op === 'detach';
       j.unpause?.();
       j.abort.abort();
       if (!j.started) {
+        if (j.job.original && !j.detached)
+          worker({ op: 'releaseOriginal', id: j.job.original.id, outcome: 'cancel' });
         emit(j, 'cancelled');
         finish(j);
       }

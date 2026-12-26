@@ -14,6 +14,7 @@ async function show() {
       : '请重新授权后再下载。为避免额外占用磁盘，不会自动切换到兼容模式。';
   el('grant').hidden = !folder || granted;
   el('clear').hidden = !folder;
+  await showAuto();
 }
 function action(fn) {
   return async () => {
@@ -22,9 +23,10 @@ function action(fn) {
       await fn();
       await show();
     } catch (e) {
-      el('error').textContent = e.name === 'AbortError'
-        ? '没有更改目录。如果看到系统文件提示，请双击进入「下载」里的子文件夹后再选择。'
-        : '未能写入，请选择可写的子文件夹。' + e.message;
+      el('error').textContent =
+        e.name === 'AbortError'
+          ? '没有更改目录。如果看到系统文件提示，请双击进入「下载」里的子文件夹后再选择。'
+          : '未能写入，请选择可写的子文件夹。' + e.message;
     }
   };
 }
@@ -32,9 +34,9 @@ el('pick').onclick = action(async () => {
   const dir = await window.showDirectoryPicker({ ...mode, startIn: 'downloads', id: 'flux-output' });
   if ((await dir.queryPermission(mode)) !== 'granted') throw Error('未获得写入权限');
   // Verify the selected folder before replacing the previous setting.
-  const probe=await newOutput(dir,'flux-check-'+crypto.randomUUID()+'.txt');
+  const probe = await newOutput(dir, 'flux-check-' + crypto.randomUUID() + '.txt');
   try {
-    const writer=await probe.handle.createWritable({mode:'exclusive'});
+    const writer = await probe.handle.createWritable({ mode: 'exclusive' });
     await writer.abort();
   } finally {
     await removePlaceholder(probe);
@@ -43,4 +45,61 @@ el('pick').onclick = action(async () => {
 });
 el('grant').onclick = action(() => folder.requestPermission(mode));
 el('clear').onclick = action(() => directorySetting(null));
+
+const allSites = { origins: ['https://*/*', 'http://*/*'] };
+async function showAuto() {
+  const { auto = true, skipUntil = 0 } = await chrome.storage.local.get(['auto', 'skipUntil']);
+  const all = await chrome.permissions.contains(allSites);
+  const ready = folder && (await folder.queryPermission(mode)) === 'granted';
+  const state = !auto
+    ? '已关闭'
+    : skipUntil > Date.now()
+      ? '暂停中'
+      : !ready
+        ? '请先设置直写目录'
+        : all
+          ? '已开启'
+          : '仅已授权网站';
+  el('autoStatus').textContent = '自动接管 · ' + state;
+  el('enable').textContent = all ? '启用自动接管' : '授权所有网站并启用';
+  el('enable').hidden = all && auto && skipUntil <= Date.now();
+  el('disable').hidden = !auto;
+}
+el('enable').onclick = async () => {
+  try {
+    const granted = await chrome.permissions.request(allSites);
+    el('authError').textContent = granted ? '' : '授权未完成，原有设置未改变。';
+    if (granted) await chrome.storage.local.set({ auto: true, skipUntil: 0 });
+    await showAuto();
+  } catch (e) {
+    el('authError').textContent = e.message;
+  }
+};
+el('disable').onclick = async () => {
+  await chrome.storage.local.set({ auto: false, skipUntil: 0 });
+  await showAuto();
+};
+chrome.storage.local.get({ threads: 8, excludedSites: [] }).then(({ threads, excludedSites }) => {
+  el('threads').value = String(threads);
+  el('excluded').value = excludedSites.join('\n');
+});
+el('saveRules').onclick = async () => {
+  try {
+    const sites = el('excluded')
+      .value.split(/\s+/)
+      .filter(Boolean)
+      .map((raw) => {
+        const url = new URL(raw.includes('://') ? raw : 'https://' + raw);
+        if (!url.hostname || url.hostname.includes('*')) throw Error();
+        return url.hostname;
+      });
+    await chrome.storage.local.set({
+      threads: Number(el('threads').value),
+      excludedSites: [...new Set(sites)],
+    });
+    el('ruleStatus').textContent = '已保存，对新下载生效。';
+  } catch {
+    el('ruleStatus').textContent = '请检查域名格式。';
+  }
+};
 show();
