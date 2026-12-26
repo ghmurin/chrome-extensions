@@ -22,14 +22,23 @@ function action(fn) {
       await fn();
       await show();
     } catch (e) {
-      if (e.name !== 'AbortError')
-        el('error').textContent = '操作失败，请尝试选择「下载」下的子文件夹。' + e.message;
+      el('error').textContent = e.name === 'AbortError'
+        ? '没有更改目录。如果看到系统文件提示，请双击进入「下载」里的子文件夹后再选择。'
+        : '未能写入，请选择可写的子文件夹。' + e.message;
     }
   };
 }
 el('pick').onclick = action(async () => {
   const dir = await window.showDirectoryPicker({ ...mode, startIn: 'downloads', id: 'flux-output' });
   if ((await dir.queryPermission(mode)) !== 'granted') throw Error('未获得写入权限');
+  // Verify the selected folder before replacing the previous setting.
+  const probe=await newOutput(dir,'flux-check-'+crypto.randomUUID()+'.txt');
+  try {
+    const writer=await probe.handle.createWritable({mode:'exclusive'});
+    await writer.abort();
+  } finally {
+    await removePlaceholder(probe);
+  }
   await directorySetting(dir);
 });
 el('grant').onclick = action(() => folder.requestPermission(mode));

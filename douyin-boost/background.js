@@ -88,6 +88,10 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === 'CHECK_FLUX' && sender.url === chrome.runtime.getURL('popup.html')) {
+    request({type:'FLUX_PING'}).then(sendResponse,()=>sendResponse({ok:false}));
+    return true;
+  }
   if (msg?.type === 'REPORT_STATS' && sender.tab?.id != null) {
     const prev = tabStats.get(sender.tab.id) || {};
     tabStats.set(sender.tab.id, { ...prev, ...msg.stats });
@@ -161,7 +165,7 @@ async function report(event) {
 }
 chrome.runtime.onMessageExternal.addListener((m, s, reply) => {
   if (s.id !== FLUX || m.type !== 'FLUX_EVENT') return;
-  report(m.event).then(() => reply(true));
+  report({ ...m.event, viaFlux: true }).then(() => reply(true));
   return true;
 });
 const nativeChecks = new Map();
@@ -247,5 +251,5 @@ async function handle({ type, payload: p }, tabId) {
       throw e;
     }
   }
-  return { ok: true, count: items.length };
+  return { ok: true, count: items.length, viaFlux: !!ready };
 }

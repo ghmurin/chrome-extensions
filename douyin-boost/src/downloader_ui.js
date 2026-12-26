@@ -261,7 +261,7 @@
         const metaEl = progEl.querySelector('.dyb-prog-meta');
 
         if (['queued','probing','native'].includes(ev.status)) {
-          statusEl.textContent = {queued:'流汐 · 排队中',probing:'流汐 · 正在检查资源',native:'Chrome 正在下载'}[ev.status];
+          statusEl.textContent = {queued:'流汐 · 排队中',probing:'流汐 · 正在检查资源',native:'流汐未连接 · Chrome 原生下载'}[ev.status];
           metaEl.textContent = '可在下载面板查看';
         } else if (ev.status === 'downloading') {
           fill.style.width = `${ev.percent || 0}%`;
@@ -276,7 +276,9 @@
         } else if (ev.status === 'done') {
           fill.style.width = '100%';
           fill.classList.add('is-done');
-          statusEl.textContent = '✓ 已保存到下载文件夹';
+          statusEl.textContent = ev.viaFlux
+            ? (ev.direct ? '✓ 流汐 · 已直写到指定目录' : '✓ 流汐 · 已保存到下载文件夹')
+            : '✓ Chrome 原生 · 已保存到下载文件夹';
           metaEl.textContent = formatBytes(ev.total);
           cancelBtn.style.display = 'none';
         } else if (ev.status === 'cancelled') {
@@ -438,7 +440,7 @@
           filename: buildFilename(aweme, `图${String(i + 1).padStart(2, '0')}`, 'webp'),
         }));
         const res = await sendBridgeRequest('DOWNLOAD_BATCH_IMAGES', { items });
-        go.textContent = res?.ok ? `✓ 已提交${res.count}张` : '失败';
+        go.textContent = res?.ok ? `✓ ${res.viaFlux ? '流汐' : 'Chrome'} · 已提交${res.count}张` : '失败';
       });
     }
 

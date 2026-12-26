@@ -123,7 +123,7 @@ async function refresh() {
         row(
           d.id,
           d.filename.split(/[\\/]/).pop(),
-          [status, bytes].filter(Boolean).join(' · '),
+          [d.byExtensionId === chrome.runtime.id ? '流汐' : d.byExtensionName?.split(' - ')[0], status, bytes].filter(Boolean).join(' · '),
           running ? (d.totalBytes > 0 ? d.bytesReceived / d.totalBytes : null) : undefined,
           actions,
         ),

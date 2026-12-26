@@ -95,3 +95,7 @@ function pollStats() {
 
 pollStats();
 setInterval(pollStats, 1000);
+
+chrome.runtime.sendMessage({type:'CHECK_FLUX'}).then(result=>{
+  document.getElementById('fluxStatus').textContent=result?.ok?'流汐已连接':result?.error || '流汐未连接 · Chrome 原生';
+});
