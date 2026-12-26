@@ -88,7 +88,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type === 'CHECK_FLUX' && sender.url === chrome.runtime.getURL('popup.html')) {
+  if (msg?.type === 'CHECK_FLUX' && (sender.url === chrome.runtime.getURL('popup.html') || sender.origin === 'https://www.douyin.com')) {
     request({type:'FLUX_PING'}).then(sendResponse,()=>sendResponse({ok:false}));
     return true;
   }
@@ -230,7 +230,6 @@ async function handle({ type, payload: p }, tabId) {
           token,
           urls,
           filename: name,
-          threads: item.threads,
           native: images,
         });
         if (!res?.ok) throw Error(res?.error || '流汐未确认任务');

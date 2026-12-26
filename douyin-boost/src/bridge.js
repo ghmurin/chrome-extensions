@@ -60,7 +60,7 @@ window.addEventListener('message', (e) => {
     } else if (['START_DOWNLOAD','DOWNLOAD_BATCH_IMAGES'].includes(d.action)) {
       if (Date.now() > submitUntil) return;
       submitUntil = 0;
-    } else if (d.action !== 'CANCEL_DOWNLOAD') return;
+    } else if (d.action !== 'CANCEL_DOWNLOAD' && d.action !== 'CHECK_FLUX') return;
     chrome.runtime
       .sendMessage({ type: d.action, payload: d.payload, reqId })
       .then((res) => {

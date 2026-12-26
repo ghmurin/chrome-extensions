@@ -1,12 +1,9 @@
-// DouyinBoost Native Player Download Icon + Original Probe & Multi-Threaded Downloader UI
+// Identify media in the player and hand it off to Flux or Chrome.
 (() => {
   if (window.__DOUYINBOOST_DL_UI__) return;
   window.__DOUYINBOOST_DL_UI__ = true;
 
-  const THREADS_KEY = '__douyinboost_dl_threads__';
   const AUTO_DL_KEY = '__douyinboost_dl_auto_largest__';
-  let selectedThreads = Number(localStorage.getItem(THREADS_KEY) || '8');
-  if (![4, 8, 16].includes(selectedThreads)) selectedThreads = 8;
   let autoDownloadLargest = localStorage.getItem(AUTO_DL_KEY) !== '0'; // default ON: auto-download largest video
 
   let reqSeq = 1;
@@ -51,7 +48,6 @@
       if (fn) fn(ev);
       if (ev.status === 'done' || ev.status === 'error' || ev.status === 'cancelled') {
         activeJobListeners.delete(ev.jobId);
-        updateAllIconStates(activeJobListeners.size > 0);
       }
     }
   });
@@ -65,25 +61,11 @@
     return `${v} B`;
   }
 
-  function formatSpeed(bps) {
-    const v = Number(bps || 0);
-    if (v <= 0) return '--';
-    if (v >= 1024 * 1024) return `${(v / (1024 * 1024)).toFixed(2)} MB/s`;
-    return `${(v / 1024).toFixed(0)} KB/s`;
-  }
-
   function formatBitrate(bps) {
     const v = Number(bps || 0);
     if (v <= 0) return '';
     if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)} Mbps`;
     return `${Math.round(v / 1000)} kbps`;
-  }
-
-  function formatEta(sec) {
-    const s = Math.max(0, Math.round(Number(sec || 0)));
-    if (s <= 0) return '';
-    if (s < 60) return `剩余 ${s}s`;
-    return `剩余 ${Math.floor(s / 60)}m${s % 60}s`;
   }
 
   function esc(str) {
@@ -105,14 +87,9 @@
     return `${author} - ${title}${suffix}.${ext}`;
   }
 
-  function updateAllIconStates(downloading) {
-    document.querySelectorAll('.douyinboost-dl-icon').forEach((el) => {
-      el.classList.toggle('is-downloading', downloading);
-    });
-  }
-
   function closePanel() {
     if (openPanel) {
+      activeJobListeners.clear();
       openPanel.remove();
       openPanel = null;
       openAnchor = null;
@@ -165,7 +142,7 @@
     if (!aweme || (!aweme.tracks?.length && !aweme.images?.length && !aweme.uri)) {
       panel.innerHTML = `
         <div class="dyb-dl-head">
-          <div class="dyb-dl-title">极速原片下载</div>
+          <div class="dyb-dl-title">DouyinBoost · 选择资源</div>
           <button class="dyb-dl-close" title="关闭">✕</button>
         </div>
         <div class="dyb-dl-empty">未捕获到当前作品信息，请稍等视频加载完成或刷新页面后重试。</div>
@@ -189,22 +166,15 @@
         </div>
         <button class="dyb-dl-close" title="关闭">✕</button>
       </div>
-      <div class="dyb-dl-threads">
-        <label class="dyb-auto-toggle" title="探测完成后自动下载体积最大的视频版本">
+      <div class="dyb-route" role="status">正在确认下载方式…</div>
+      <div class="dyb-selection">
+        <label class="dyb-auto-toggle" title="开启后，点击播放器入口会自动提交体积最大的视频版本">
           <input type="checkbox" class="dyb-auto-chk" ${autoDownloadLargest ? 'checked' : ''} />
-          <span>默认下载最大</span>
+          <span>自动发送最大版本</span>
         </label>
-        <div class="dyb-thread-pills">
-          ${[4, 8, 16]
-            .map(
-              (n) =>
-                `<button class="dyb-pill ${selectedThreads === n ? 'active' : ''}" data-threads="${n}">${n}线程</button>`
-            )
-            .join('')}
-        </div>
       </div>
       <div class="dyb-dl-body"></div>
-      <div class="dyb-dl-progress" style="display:none"></div>
+      <div class="dyb-receipt" role="status"></div>
     `;
 
     panel.querySelector('.dyb-dl-close').addEventListener('click', closePanel);
@@ -212,98 +182,84 @@
       autoDownloadLargest = Boolean(e.target.checked);
       localStorage.setItem(AUTO_DL_KEY, autoDownloadLargest ? '1' : '0');
     });
-    panel.querySelectorAll('.dyb-pill').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedThreads = Number(btn.dataset.threads);
-        localStorage.setItem(THREADS_KEY, String(selectedThreads));
-        panel.querySelectorAll('.dyb-pill').forEach((b) => b.classList.toggle('active', b === btn));
-      });
-    });
-
     document.body.appendChild(panel);
     openPanel = panel;
     openAnchor = anchorEl;
 
     const bodyEl = panel.querySelector('.dyb-dl-body');
-    const progEl = panel.querySelector('.dyb-dl-progress');
-
+    const receipt = panel.querySelector('.dyb-receipt');
+    const route = panel.querySelector('.dyb-route');
+    const connection = await sendBridgeRequest('CHECK_FLUX');
+    if (openPanel !== panel) return;
+    if (!connection || (!connection.ok && connection.error)) {
+      route.textContent = connection?.error || '无法检查流汐，请刷新页面';
+      positionPanel(panel, anchorEl);
+      return;
+    }
+    const viaFlux = connection.ok;
+    const action = viaFlux ? '发送到流汐' : '用 Chrome 下载';
+    route.dataset.flux = String(viaFlux);
+    route.innerHTML = viaFlux
+      ? '<b>DouyinBoost 选源　→　流汐下载</b><span>在流汐面板查看进度、暂停或取消</span>'
+      : '<b>流汐未连接　→　Chrome 原生下载</b><span>在 Chrome 下载记录中管理任务</span>';
+    const sent = new Map();
+    function setAction(key, status) {
+      if (status) sent.set(key, status);
+      else sent.delete(key);
+      const button = bodyEl.querySelector(`[data-action="dl-${key}"]`);
+      if (!button) return;
+      button.disabled = Boolean(status);
+      button.querySelector('.dyb-track-go').textContent = status || action;
+    }
     let panelJob;
-    function startTrackDownload(track, labelTag, ext = 'mp4', mimeType = 'video/mp4') {
-      if (!track?.urls?.length) return;
-      const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      panelJob = jobId;
-      updateAllIconStates(true);
+    function notify(text) {
+      if (openPanel !== panel) return;
+      receipt.textContent = text;
+      positionPanel(panel, anchorEl);
+    }
 
+    function startTrackDownload(track, labelTag, ext = 'mp4') {
+      if (!track?.urls?.length) return;
+      const key = labelTag === '原片' ? 'original' : labelTag === '音频' ? 'audio' : 'highest';
+      if (sent.has(key)) return;
+      setAction(key, '发送中…');
+      const jobId = crypto.randomUUID();
+      panelJob = jobId;
       const resTag = track.quality && track.quality !== '未知' ? track.quality : labelTag;
       const codecTag = track.codec && track.codec !== '未知' ? `_${track.codec}` : '';
       const filename = buildFilename(aweme, `${resTag}${codecTag}`, ext);
-
-      progEl.style.display = 'block';
-      progEl.innerHTML = `
-        <div class="dyb-prog-top">
-          <span class="dyb-prog-status">正在提交下载…</span>
-          <button class="dyb-prog-cancel">取消</button>
-        </div>
-        <div class="dyb-prog-bar"><div class="dyb-prog-fill" style="width:0%"></div></div>
-        <div class="dyb-prog-meta">优先使用流汐</div>
-      `;
-      positionPanel(panel, anchorEl);
-
-      const cancelBtn = progEl.querySelector('.dyb-prog-cancel');
-      cancelBtn.addEventListener('click', () => {
-        sendBridgeRequest('CANCEL_DOWNLOAD', { jobId });
-      });
-
+      notify(viaFlux ? '正在发送到流汐…' : '正在提交给 Chrome…');
+      let acknowledged = false;
       activeJobListeners.set(jobId, (ev) => {
-        if (panelJob !== jobId || !document.body.contains(progEl)) return;
-        const fill = progEl.querySelector('.dyb-prog-fill');
-        const statusEl = progEl.querySelector('.dyb-prog-status');
-        const metaEl = progEl.querySelector('.dyb-prog-meta');
-
-        if (['queued','probing','native'].includes(ev.status)) {
-          statusEl.textContent = {queued:'流汐 · 排队中',probing:'流汐 · 正在检查资源',native:'流汐未连接 · Chrome 原生下载'}[ev.status];
-          metaEl.textContent = '可在下载面板查看';
-        } else if (ev.status === 'downloading') {
-          fill.style.width = `${ev.percent || 0}%`;
-          statusEl.textContent = `流汐 · 下载中 ${ev.percent || 0}% · ${formatSpeed(ev.speedBps)}`;
-          metaEl.textContent = `${formatBytes(ev.downloaded)} / ${formatBytes(ev.total)} · ${ev.threads}线程 ${formatEta(ev.etaSec)}`;
-        } else if (ev.status === 'paused') {
-          statusEl.textContent = '已暂停 · 在流汐面板继续';
-        } else if (ev.status === 'saving') {
-          fill.style.width = '99%';
-          statusEl.textContent = '正在保存到下载目录…';
-          metaEl.textContent = `平均速度 ${formatSpeed(ev.speedBps)}`;
-        } else if (ev.status === 'done') {
-          fill.style.width = '100%';
-          fill.classList.add('is-done');
-          statusEl.textContent = ev.viaFlux
+        if (openPanel !== panel) return;
+        if (['error', 'cancelled'].includes(ev.status)) setAction(key, null);
+        else if (!acknowledged) setAction(key, ev.viaFlux ? '已发送' : '已提交');
+        if (panelJob !== jobId) return;
+        const owner = ev.viaFlux ? '流汐' : 'Chrome 原生';
+        if (ev.status === 'done') {
+          notify(ev.viaFlux
             ? (ev.direct ? '✓ 流汐 · 已直写到指定目录' : '✓ 流汐 · 已保存到下载文件夹')
-            : '✓ Chrome 原生 · 已保存到下载文件夹';
-          metaEl.textContent = formatBytes(ev.total);
-          cancelBtn.style.display = 'none';
+            : '✓ Chrome 原生 · 已保存到下载文件夹');
         } else if (ev.status === 'cancelled') {
-          statusEl.textContent = '已取消下载';
-          metaEl.textContent = '';
-          cancelBtn.style.display = 'none';
+          notify(owner + ' · 已取消');
         } else if (ev.status === 'error') {
-          statusEl.textContent = '下载失败';
-          metaEl.textContent = ev.error || '请重试';
-          cancelBtn.style.display = 'none';
+          notify(owner + ' · ' + (ev.error || '保存失败'));
+        } else if (!acknowledged) {
+          acknowledged = true;
+          notify(ev.viaFlux ? '✓ 流汐已接收 · 可关闭此面板' : '✓ Chrome 已接收 · 可关闭此面板');
         }
       });
-
       sendBridgeRequest('START_DOWNLOAD', {
-        jobId,
-        url: track.urls[0],
-        fallbackUrls: track.urls.slice(1),
-        filename,
-        threads: selectedThreads,
-        mimeType,
+        jobId, url: track.urls[0], fallbackUrls: track.urls.slice(1), filename,
       }).then(res => {
-        if (res?.ok) return;
-        activeJobListeners.get(jobId)?.({status:'error',error:res?.error});
-        activeJobListeners.delete(jobId);
-        updateAllIconStates(activeJobListeners.size > 0);
+        if (!activeJobListeners.has(jobId)) return;
+        if (!res?.ok) {
+          activeJobListeners.delete(jobId);
+          setAction(key, null);
+          if (panelJob === jobId) notify(res?.error || '提交失败，请检查下载器');
+        } else if (!acknowledged) {
+          activeJobListeners.get(jobId)({ viaFlux:res.viaFlux });
+        }
       });
     }
 
@@ -321,7 +277,7 @@
             <div class="dyb-track-card is-loading">
               <div class="dyb-track-info">
                 <div class="dyb-track-name">原片探测 <span class="dyb-tag probing">MP4核验中…</span></div>
-                <div class="dyb-track-detail">${autoDownloadLargest ? '正在比对体积，探测完成后自动下载最大版本' : '正在探测 /aweme/v1/play/ 原始画质与真实码率'}</div>
+                <div class="dyb-track-detail">${autoDownloadLargest ? '正在比对大小，完成后自动提交' : '正在核对分辨率、编码和码率'}</div>
               </div>
             </div>
           `);
@@ -338,12 +294,12 @@
             <button class="dyb-track-card ${isRec ? 'is-rec' : ''}" data-action="dl-original">
               <div class="dyb-track-info">
                 <div class="dyb-track-name">
-                  原片无水印
-                  ${isRec ? '<span class="dyb-tag rec">最大 · 推荐</span>' : '<span class="dyb-tag">原片</span>'}
+                  原片候选
+                  ${isRec ? '<span class="dyb-tag rec">推荐</span>' : '<span class="dyb-tag">原片</span>'}
                 </div>
                 <div class="dyb-track-detail">${esc(detailParts.join(' · '))}</div>
               </div>
-              <span class="dyb-track-go">下载</span>
+              <span class="dyb-track-go">${action}</span>
             </button>
           `);
         } else if (original && !original.available) {
@@ -373,11 +329,11 @@
             <div class="dyb-track-info">
               <div class="dyb-track-name">
                 平台最高画质
-                ${isRec ? '<span class="dyb-tag rec">最大 · 推荐</span>' : '<span class="dyb-tag">满血版</span>'}
+                ${isRec ? '<span class="dyb-tag rec">推荐</span>' : ''}
               </div>
               <div class="dyb-track-detail">${esc(detailParts.join(' · '))}</div>
             </div>
-            <span class="dyb-track-go">下载</span>
+            <span class="dyb-track-go">${action}</span>
           </button>
         `;
         if (isRec) {
@@ -393,9 +349,9 @@
           <button class="dyb-track-card is-rec" data-action="dl-images">
             <div class="dyb-track-info">
               <div class="dyb-track-name">图文无水印原图 <span class="dyb-tag rec">${aweme.images.length} 张</span></div>
-              <div class="dyb-track-detail">一键批量保存全部高清无水印原图</div>
+              <div class="dyb-track-detail">将整组图片提交给下载器</div>
             </div>
-            <span class="dyb-track-go">全部下载</span>
+            <span class="dyb-track-go">${action}</span>
           </button>
         `);
       }
@@ -405,15 +361,16 @@
         cards.push(`
           <button class="dyb-track-card" data-action="dl-audio">
             <div class="dyb-track-info">
-              <div class="dyb-track-name">仅下载配乐 / 音轨</div>
+              <div class="dyb-track-name">配乐 / 音轨</div>
               <div class="dyb-track-detail">提取原声音频文件</div>
             </div>
-            <span class="dyb-track-go">音频</span>
+            <span class="dyb-track-go">${action}</span>
           </button>
         `);
       }
 
       bodyEl.innerHTML = cards.join('');
+      sent.forEach((status,key)=>setAction(key,status));
       positionPanel(panel, anchorEl);
 
       bodyEl.querySelector('[data-action="dl-original"]')?.addEventListener('click', () => {
@@ -427,31 +384,30 @@
         startTrackDownload(
           { urls: [aweme.audioUrl], quality: '音频', codec: '' },
           '音频',
-          isM4a ? 'm4a' : 'mp3',
-          isM4a ? 'audio/mp4' : 'audio/mpeg'
+          isM4a ? 'm4a' : 'mp3'
         );
       });
-      bodyEl.querySelector('[data-action="dl-images"]')?.addEventListener('click', async (ev) => {
-        const btn = ev.currentTarget;
-        const go = btn.querySelector('.dyb-track-go');
-        go.textContent = '下载中…';
+      bodyEl.querySelector('[data-action="dl-images"]')?.addEventListener('click', async () => {
+        panelJob = 'images';
+        setAction('images', '发送中…');
         const items = aweme.images.map((img, i) => ({
           url: img.url,
           filename: buildFilename(aweme, `图${String(i + 1).padStart(2, '0')}`, 'webp'),
         }));
         const res = await sendBridgeRequest('DOWNLOAD_BATCH_IMAGES', { items });
-        go.textContent = res?.ok ? `✓ ${res.viaFlux ? '流汐' : 'Chrome'} · 已提交${res.count}张` : '失败';
+        setAction('images', res?.ok ? '已发送' : null);
+        if (panelJob === 'images') notify(res?.ok ? `✓ ${res.viaFlux ? '流汐' : 'Chrome'}已接收 ${res.count} 张图片` : res?.error || '提交失败');
       });
     }
 
     function maybeAutoStartLargest(probeData) {
-      if (!autoDownloadLargest || panelJob) return;
+      if (!autoDownloadLargest || panelJob || openPanel !== panel) return;
       const bestTrack =
         probeData?.recommended === 'original' && probeData?.original?.available && probeData?.original?.track
           ? probeData.original.track
           : probeData?.highest || (probeData?.original?.available ? probeData.original.track : null);
       if (bestTrack?.urls?.length) {
-        const label = probeData?.recommended === 'original' ? '原片' : '最高画质';
+        const label = bestTrack === probeData?.original?.track ? '原片' : '最高画质';
         startTrackDownload(bestTrack, label);
       }
     }
@@ -491,15 +447,19 @@
     const icon = document.createElement('xg-icon');
     icon.className = 'xgplayer-icon douyinboost-dl-icon';
     icon.setAttribute('data-state', 'normal');
-    icon.setAttribute('title', '原片探测 / 多线程极速下载 (DouyinBoost)');
+    icon.setAttribute('title', '选择资源 · 优先交给流汐');
+    icon.addEventListener('mouseenter', async () => {
+      const state = await sendBridgeRequest('CHECK_FLUX');
+      const dest = state?.ok ? '发送到流汐' : state?.error ? '检查下载设置' : '用 Chrome 下载';
+      icon.title = autoDownloadLargest ? `自动选择最大版本 · ${dest}` : `选择资源 · ${dest}`;
+    });
     icon.innerHTML = `
-      <div class="xgplayer-icon-btn douyinboost-dl-btn" role="button" aria-label="极速下载">
+      <div class="xgplayer-icon-btn douyinboost-dl-btn" role="button" aria-label="选择资源并交给下载器">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3v12"></path>
-          <path d="M7 10.5L12 15.5L17 10.5"></path>
+          <path d="M4 13V9a3 3 0 0 1 3-3h12m-4-4 4 4-4 4"></path>
           <path d="M4.5 17.5v1.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-1.5"></path>
         </svg>
-        <span class="douyinboost-dl-dot"></span>
+
       </div>
     `;
     icon.addEventListener('click', (e) => {

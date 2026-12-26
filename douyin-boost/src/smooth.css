@@ -12,8 +12,8 @@ canvas.douyinboost-sr-canvas {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: rgba(254, 44, 85, 0.92);
-  box-shadow: 0 0 10px rgba(254, 44, 85, 0.7);
+  background: rgba(68, 211, 185, 0.92);
+  box-shadow: 0 0 10px rgba(68, 211, 185, 0.7);
   z-index: 2147483640 !important;
   cursor: ew-resize;
   pointer-events: auto;
@@ -69,33 +69,12 @@ xg-right-grid .douyinboost-dl-icon:hover {
   position: relative;
 }
 
-.douyinboost-dl-dot {
-  display: none;
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fe2c55;
-  box-shadow: 0 0 6px #fe2c55;
-}
-
-.douyinboost-dl-icon.is-downloading .douyinboost-dl-dot {
-  display: block;
-  animation: dyb-pulse 1s infinite ease-in-out;
-}
-
-@keyframes dyb-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.75); }
-}
-
-/* Native-styled Dark Glass Download Popover */
 .douyinboost-dl-panel {
   position: fixed !important;
   z-index: 2147483645 !important;
-  width: 330px;
+  width: min(330px, 96vw);
+  max-height: 90vh;
+  overflow-y: auto;
   padding: 12px 14px 14px;
   border-radius: 12px;
   background: rgba(22, 24, 35, 0.94);
@@ -156,7 +135,7 @@ xg-right-grid .douyinboost-dl-icon:hover {
   color: #ffffff;
 }
 
-.dyb-dl-threads {
+.dyb-selection {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -177,36 +156,9 @@ xg-right-grid .douyinboost-dl-icon:hover {
 }
 
 .dyb-auto-toggle input {
-  accent-color: #fe2c55;
+  accent-color: #61dbc1;
   margin: 0;
   cursor: pointer;
-}
-
-.dyb-thread-pills {
-  display: flex;
-  gap: 4px;
-}
-
-.dyb-pill {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.8);
-  border-radius: 6px;
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.dyb-pill:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.dyb-pill.active {
-  background: rgba(254, 44, 85, 0.22);
-  border-color: rgba(254, 44, 85, 0.75);
-  color: #ff6b86;
-  font-weight: 600;
 }
 
 .dyb-dl-body {
@@ -237,13 +189,13 @@ button.dyb-track-card:hover {
 }
 
 .dyb-track-card.is-rec {
-  background: rgba(254, 44, 85, 0.11);
-  border-color: rgba(254, 44, 85, 0.45);
+  background: rgba(68, 211, 185, 0.11);
+  border-color: rgba(68, 211, 185, 0.45);
 }
 
 .dyb-track-card.is-rec:hover {
-  background: rgba(254, 44, 85, 0.18);
-  border-color: rgba(254, 44, 85, 0.75);
+  background: rgba(68, 211, 185, 0.18);
+  border-color: rgba(68, 211, 185, 0.75);
 }
 
 .dyb-track-card.is-loading,
@@ -285,8 +237,8 @@ button.dyb-track-card:hover {
 }
 
 .dyb-tag.rec {
-  background: #fe2c55;
-  color: #ffffff;
+  background: #61dbc1;
+  color: #103b36;
 }
 
 .dyb-tag.probing {
@@ -305,64 +257,33 @@ button.dyb-track-card:hover {
 }
 
 .dyb-track-card.is-rec .dyb-track-go {
-  background: #fe2c55;
+  background: #61dbc1;
+  color: #103b36;
 }
 
-.dyb-dl-progress {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+.dyb-route {
+  display: grid;
+  gap: 3px;
+  margin: 9px 0;
+  padding: 10px;
+  border-radius: 9px;
+  background: #ffffff0d;
 }
-
-.dyb-prog-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #ffffff;
-  margin-bottom: 6px;
-}
-
-.dyb-prog-cancel {
-  background: rgba(255, 255, 255, 0.1);
-  border: none;
-  color: rgba(255, 255, 255, 0.8);
-  border-radius: 5px;
-  padding: 2px 7px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.dyb-prog-cancel:hover {
-  background: rgba(254, 44, 85, 0.3);
-  color: #fff;
-}
-
-.dyb-prog-bar {
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
-}
-
-.dyb-prog-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #fe2c55, #ff6b86);
-  transition: width 0.18s linear;
-}
-
-.dyb-prog-fill.is-done {
-  background: linear-gradient(90deg, #10b981, #34d399);
-}
-
-.dyb-prog-meta {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.6);
-  margin-top: 5px;
-}
+.dyb-route b { font-size: 13px; color: #fff; }
+.dyb-route span { font-size: 11px; color: #c0cad1; }
+.dyb-route[data-flux="true"] { background: #40ddc317; }
+.dyb-route[data-flux="true"] b { color: #80f3db; }
+.dyb-receipt:not(:empty) { margin-top: 10px; color: #e0e8eb; overflow-wrap: anywhere; }
+.dyb-route[data-flux="true"] ~ .dyb-dl-body .dyb-track-go { background: #136b61; }
+.dyb-route[data-flux="true"] ~ .dyb-dl-body .is-rec .dyb-track-go { background: #89efda; color: #103b36; }
 
 .dyb-dl-empty {
   color: rgba(255, 255, 255, 0.7);
   padding: 8px 0;
+}
+
+.douyinboost-dl-panel button.dyb-track-card:disabled { cursor: default; }
+.douyinboost-dl-panel button.dyb-track-card:disabled .dyb-track-go {
+  background: transparent;
+  color: #9ee4d8;
 }

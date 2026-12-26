@@ -150,7 +150,10 @@ async function external(m, sender) {
   if (!sender.id || sender.id !== trusted || sender.tab) throw Error('请在流汐中核对来源扩展 ID');
   if (m.type === 'FLUX_PING') return { ok: true, version: 1 };
   if (!/^[a-f0-9-]{36}$/.test(m.token)) throw Error('任务标识无效');
-  if (m.type === 'FLUX_START') return submit(m, sender.id);
+  if (m.type === 'FLUX_START') {
+    const { threads } = await chrome.storage.local.get({ threads: 8 });
+    return submit({ ...m, threads, original: undefined }, sender.id);
+  }
   if (m.type === 'FLUX_CANCEL') return cancel(m.token, sender.id);
   throw Error('不支持的操作');
 }
