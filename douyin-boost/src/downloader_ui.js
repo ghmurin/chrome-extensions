@@ -243,7 +243,10 @@
         } else if (ev.status === 'cancelled') {
           notify(owner + ' · 已取消');
         } else if (ev.status === 'error') {
-          notify(owner + ' · ' + (ev.error || '保存失败'));
+          const detail = ev.viaFlux && ev.error === 'Failed to fetch'
+            ? '无法读取资源，请检查流汐的网站访问权限或重新打开作品'
+            : ev.error || '保存失败';
+          notify(owner + ' · ' + detail);
         } else if (!acknowledged) {
           acknowledged = true;
           notify(ev.viaFlux ? '✓ 流汐已接收 · 可关闭此面板' : '✓ Chrome 已接收 · 可关闭此面板');
@@ -264,7 +267,7 @@
     }
 
     function renderTracks(probeData, isProbing) {
-      const highest = probeData?.highest || aweme.tracks?.[0] || null;
+      const highest = probeData?.highest || null;
       const original = probeData?.original || null;
       const recommended = probeData?.recommended || 'highest';
 
@@ -369,6 +372,9 @@
         `);
       }
 
+      if (!highest && !isProbing && !original?.available && aweme.tracks?.length) {
+        cards.push('<div class="dyb-dl-empty">当前视频没有可用的媒体地址，请刷新作品后重试。</div>');
+      }
       bodyEl.innerHTML = cards.join('');
       sent.forEach((status,key)=>setAction(key,status));
       positionPanel(panel, anchorEl);

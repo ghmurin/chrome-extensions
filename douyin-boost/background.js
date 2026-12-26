@@ -198,8 +198,11 @@ chrome.downloads.onChanged.addListener((d) => {
 });
 async function handle({ type, payload: p }, tabId) {
   if (type === 'PROBE_AWEME') {
-    if (p.tracks?.[0]?.urls?.length && !allowed(p.tracks[0].urls[0])) throw Error('不支持的媒体地址');
-    return probeAweme(p);
+    // A missing or unsupported platform track must not block original probing.
+    const tracks = (Array.isArray(p?.tracks) ? p.tracks : [])
+      .map((track) => ({ ...track, urls: Array.isArray(track?.urls) ? track.urls.filter(allowed) : [] }))
+      .filter((track) => track.urls.length);
+    return probeAweme({ ...p, tracks });
   }
   if (type === 'CANCEL_DOWNLOAD') {
     const all = await session.get(null);

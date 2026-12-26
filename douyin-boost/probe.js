@@ -247,7 +247,9 @@ async function probeAweme(aweme) {
           bitrate: estBitrate,
           duration_seconds: duration,
           size_bytes: head.size_bytes || 0,
-          urls: [head.url],
+          // CDN hosts rotate and signed redirects expire. Keep the exact
+          // Douyin endpoint that resolved this candidate as a second route.
+          urls: [...new Set([head.url, candidateUrl].filter(allowed))],
           probed: Boolean(meta.width && meta.height),
         },
       };
