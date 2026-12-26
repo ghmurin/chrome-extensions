@@ -126,7 +126,6 @@
   let homeEditMode = false;
   let folderEditMode = false;
   let activeModalId = null;
-  let activeModalSourceEl = null;
   let activeFolderId = null;
   let editingSiteCtx = null; // { folderId, siteId | null }
   let weatherData = null;
@@ -249,7 +248,10 @@
     }
   }
 
+  let renderedFolder = null;
+
   function saveState() {
+    renderedFolder = null;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -857,7 +859,7 @@
           more.setAttribute('aria-label', `展开文件夹 ${folder.name}`);
           more.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (!homeEditMode) openFolderModal(folder.id, card);
+            if (!homeEditMode) openFolderModal(folder.id);
           });
           card.appendChild(more);
         }
@@ -865,14 +867,14 @@
 
       card.addEventListener('click', () => {
         if (homeEditMode) return;
-        openFolderModal(folder.id, card);
+        openFolderModal(folder.id);
       });
 
       card.addEventListener('keydown', (e) => {
         if (e.target !== card) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          if (!homeEditMode) openFolderModal(folder.id, card);
+          if (!homeEditMode) openFolderModal(folder.id);
         }
       });
 
@@ -882,7 +884,7 @@
       label.textContent = folder.name;
       label.setAttribute('aria-label', `展开文件夹 ${folder.name}`);
       label.addEventListener('click', () => {
-        if (!homeEditMode) openFolderModal(folder.id, card);
+        if (!homeEditMode) openFolderModal(folder.id);
       });
 
       slot.appendChild(card);
@@ -905,8 +907,7 @@
     saveState();
     renderFolders();
 
-    const newCard = dom.foldersGrid.querySelector(`.folder-card[data-folder-id="${newFolder.id}"]`);
-    openFolderModal(newFolder.id, newCard, true);
+    openFolderModal(newFolder.id, true);
   }
 
   function deleteFolder(folderId) {
@@ -938,7 +939,7 @@
 
   let draggedSiteId = null;
 
-  function openFolderModal(folderId, sourceEl, focusTitle = false) {
+  function openFolderModal(folderId, focusTitle = false) {
     const folder = state.folders.find((f) => f.id === folderId);
     if (!folder) return;
     activeFolderId = folderId;
@@ -946,14 +947,11 @@
     dom.btnFolderEdit.setAttribute('aria-pressed', 'false');
     dom.btnFolderDelete.hidden = true;
     dom.folderModalTitle.value = folder.name;
-    renderFolderSites();
-    openModalFromElement('modal-folder', sourceEl);
-
+    if (renderedFolder !== folder) renderFolderSites();
+    openModal('modal-folder');
     if (focusTitle) {
-      setTimeout(() => {
-        dom.folderModalTitle.focus();
-        dom.folderModalTitle.select();
-      }, 280);
+      dom.folderModalTitle.focus();
+      dom.folderModalTitle.select();
     }
   }
 
@@ -1064,6 +1062,7 @@
     addBtn.addEventListener('click', () => openSiteEditor(folder.id, null));
     frag.appendChild(addBtn);
 
+    renderedFolder = folderEditMode ? null : folder;
     dom.folderSitesGrid.innerHTML = '';
     dom.folderSitesGrid.appendChild(frag);
 
@@ -1159,8 +1158,7 @@
 
     dom.modalFolder.hidden = true;
     dom.modalSite.hidden = false;
-    animateModalPopIn(dom.modalSite);
-    setTimeout(() => dom.siteUrlInput.focus(), 120);
+    dom.siteUrlInput.focus();
   }
 
   function closeSiteEditorBackToFolder() {
@@ -1170,7 +1168,6 @@
     if (activeFolderId && state.folders.some((f) => f.id === activeFolderId)) {
       dom.modalFolder.hidden = false;
       renderFolderSites();
-      animateModalPopIn(dom.modalFolder);
     } else {
       closeActiveModal();
     }
@@ -1317,18 +1314,8 @@
   }
 
   /* ========================================================================
-     Shared-Element FLIP Morph Modal Controller (iOS Fluid Zoom)
+     Modal controller
      ======================================================================== */
-
-  let closingAnim = null;
-
-  function cancelClosingAnim() {
-    if (closingAnim) {
-      closingAnim.onfinish = null;
-      closingAnim.cancel();
-      closingAnim = null;
-    }
-  }
 
   function hideAllModals() {
     [dom.modalFolder, dom.modalCalendar, dom.modalWeather, dom.modalSite, dom.modalSettings].forEach((m) => {
@@ -1336,73 +1323,22 @@
     });
   }
 
-  function animateModalPopIn(modalEl) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    modalEl.animate(
-      [
-        { opacity: 0, transform: 'scale(0.92) translateY(10px)' },
-        { opacity: 1, transform: 'scale(1) translateY(0)' }
-      ],
-      { duration: 300, easing: 'cubic-bezier(0.22, 1.08, 0.36, 1)', fill: 'both' }
-    );
-  }
-
-  function openModalFromElement(modalId, sourceEl) {
+  function openModal(modalId) {
     const modalEl = $(modalId);
     if (!modalEl) return;
 
-    cancelClosingAnim();
     hideAllModals();
     activeModalId = modalId;
-    activeModalSourceEl = sourceEl || null;
 
     dom.overlayRoot.classList.add('active');
     dom.overlayRoot.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
     modalEl.hidden = false;
-
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    if (sourceEl) {
-      const fromRect = sourceEl.getBoundingClientRect();
-      const toRect = modalEl.getBoundingClientRect();
-      const dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
-      const dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
-      const scale = Math.max(0.36, Math.min(0.88, Math.min(fromRect.width / toRect.width, fromRect.height / toRect.height)));
-
-      modalEl.animate(
-        [
-          {
-            opacity: 0.25,
-            transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`,
-            borderRadius: '44px'
-          },
-          {
-            opacity: 1,
-            transform: 'translate3d(0, 0, 0) scale(1)',
-            borderRadius: '32px'
-          }
-        ],
-        {
-          duration: 430,
-          easing: 'cubic-bezier(0.22, 1.06, 0.36, 1)',
-          fill: 'both'
-        }
-      );
-    } else {
-      animateModalPopIn(modalEl);
-    }
   }
 
   function closeActiveModal() {
     if (!activeModalId) return;
-    cancelClosingAnim();
-
-    const modalEl = !dom.modalSite.hidden ? dom.modalSite : $(activeModalId);
-    const sourceEl = activeModalSourceEl;
-
     activeModalId = null;
-    activeModalSourceEl = null;
     activeFolderId = null;
     editingSiteCtx = null;
 
@@ -1411,45 +1347,7 @@
     document.body.classList.remove('modal-open');
     dom.weatherSearchResults.hidden = true;
 
-    const finish = () => {
-      if (!activeModalId) hideAllModals();
-    };
-
-    if (!modalEl || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finish();
-      return;
-    }
-
-    let anim;
-    if (sourceEl && document.body.contains(sourceEl) && modalEl !== dom.modalSite) {
-      const fromRect = sourceEl.getBoundingClientRect();
-      const toRect = modalEl.getBoundingClientRect();
-      const dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
-      const dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
-      const scale = Math.max(0.4, Math.min(0.85, Math.min(fromRect.width / toRect.width, fromRect.height / toRect.height)));
-      anim = modalEl.animate(
-        [
-          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-          { opacity: 0, transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(3)})` }
-        ],
-        { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }
-      );
-    } else {
-      anim = modalEl.animate(
-        [
-          { opacity: 1, transform: 'scale(1)' },
-          { opacity: 0, transform: 'scale(0.94)' }
-        ],
-        { duration: 190, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }
-      );
-    }
-
-    closingAnim = anim;
-    anim.onfinish = () => {
-      if (closingAnim === anim) closingAnim = null;
-      anim.cancel();
-      finish();
-    };
+    hideAllModals();
   }
 
   /* ========================================================================
@@ -1465,14 +1363,14 @@
       calViewMonth = today.getMonth();
       calSelectedKey = formatDateKey(today);
       renderCalendarModal();
-      openModalFromElement('modal-calendar', dom.widgetCalendar);
+      openModal('modal-calendar');
     });
 
     // Open Weather Detail
     dom.widgetWeather.addEventListener('click', () => {
       if (homeEditMode) toggleHomeEditMode(false);
       renderWeatherModal(weatherData);
-      openModalFromElement('modal-weather', dom.widgetWeather);
+      openModal('modal-weather');
     });
 
     // Floating Dock Actions
@@ -1481,7 +1379,7 @@
     dom.btnSettings.addEventListener('click', () => {
       if (homeEditMode) toggleHomeEditMode(false);
       renderSettingsModal();
-      openModalFromElement('modal-settings', dom.btnSettings);
+      openModal('modal-settings');
     });
 
     // Close Modal Triggers

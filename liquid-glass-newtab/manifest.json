@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Liquid Glass 新标签页",
   "short_name": "Liquid Tab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "极简纯色背景、iOS 液态玻璃风格 Chrome 新标签页，支持分类文件夹二级菜单、日历与实时天气组件。",
   "chrome_url_overrides": {
     "newtab": "newtab.html"

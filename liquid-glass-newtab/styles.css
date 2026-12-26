@@ -206,11 +206,9 @@ button {
   padding: 40px 44px 86px;
   overflow-y: auto;
   overflow-x: hidden;
-  transition: filter 0.32s var(--ease-ios-sheet);
 }
 
 body.modal-open .stage {
-  filter: blur(8px);
   pointer-events: none;
 }
 
@@ -902,7 +900,6 @@ body.theme-dark .dock-btn:hover {
   inset: 0;
   background: rgba(16, 18, 24, 0.18);
   opacity: 0;
-  transition: opacity 0.36s var(--ease-ios-sheet);
 }
 
 .overlay-root.active .overlay-backdrop {
@@ -917,15 +914,12 @@ body.theme-dark .overlay-backdrop {
   position: relative;
   z-index: 2;
   border-radius: var(--radius-modal);
-  background: var(--glass-bg-elevated);
-  backdrop-filter: blur(42px) saturate(210%);
-  -webkit-backdrop-filter: blur(42px) saturate(210%);
+  background: var(--glass-bg-elevated), var(--bg-color);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-specular), var(--glass-modal-shadow);
   color: var(--ink-primary);
   overflow: hidden;
   transform-origin: center center;
-  will-change: transform, opacity;
 }
 
 .glass-modal[hidden] {
