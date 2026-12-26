@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><link rel="stylesheet" href="style.css"><title>路镜 · 设置</title>
+<main><header><strong>路镜 3.1 / 双向学习</strong><span id="state"></span></header>
+<section><h2>连接已有代理</h2>
+<p>沿用上一版的代理参数。请先停用其他代理扩展，保持代理客户端运行。这里不提供代理服务。</p>
+<div class="row"><select id="type"><option value="PROXY">HTTP</option><option>SOCKS5</option><option>HTTPS</option></select><input id="host" placeholder="代理主机"><input type="number" id="port" min="1" max="65535" placeholder="端口"></div>
+<p>启用后会替换浏览器常规代理设置。未知域名先由浏览器解析，可能向本地 DNS 暴露域名。大陆 IPv4 直连，其他走代理。代理故障不直接回退到直连。请为必须走代理的主机添加手动规则。</p>
+<div class="row"><button id="toggle"></button><button class="primary" id="save">保存并启用</button></div>
+<div id="err"></div></section>
+<section><h2>手动规则</h2><p>精确匹配主机名，不含子域名。回环、常用私网 IP 和代理主机始终直连。</p>
+<div class="row"><input id="newHost" placeholder="例如 www.example.com"><button data-mode="D">直连</button><button data-mode="P">代理</button></div><div id="rules"></div></section>
+<section><div class="row"><h2>自动学习</h2><button id="clear">清除自动记忆</button></div>
+<div class="stats"><div><strong id="stable">0</strong> 稳定直连</div><div><strong id="proxied">0</strong> 稳定代理</div><div><strong id="learning">0</strong> 学习中</div></div>
+<details><summary id="families"></summary><div id="roots"></div></details><p id="explain"></p>
+<div class="row"><input id="search" placeholder="搜索主机名"><button id="refresh">刷新</button></div>
+<div id="items"></div><small id="count"></small></section>
+<section><div class="row"><h2>最近请求</h2><button id="inspect">刷新记录</button></div>
+<p>最近 80 条非缓存请求，仅临时保留。地址是浏览器报告的连接对端。请求耗时包含传输，长视频耗时高不一定代表异常。</p>
+<div class="row"><input id="filter" placeholder="筛选域名"><select id="kind"><option value="">全部类型</option><option value="image">图片</option><option value="slow">超过 1 秒</option><option value="err">异常状态</option></select></div>
+<div id="diag"></div></section>
+<small>内置 <a href="https://github.com/17mon/china_ip_list">IPIP.NET 中国大陆地址库</a> · CC BY-NC-SA 4.0 · 离线快照，不自动更新</small>
+</main><script src="ui.js"></script></html>
