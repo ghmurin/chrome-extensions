@@ -41,17 +41,23 @@ async function init() {
   render({ ...DEFAULT_CONFIG, ...(res.config || {}) });
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id != null) {
+  const isBili = tab?.id != null && /^https:\/\/(?:[\w-]+\.)*bilibili\.com\//i.test(tab.url || '');
+  $('reloadBtn').disabled = !isBili;
+  if (isBili) {
     activeTabId = tab.id;
-    chrome.runtime.sendMessage({ type: 'GET_TAB_STATS', tabId: tab.id }, (resp) => {
+    const badge = $('hostBadge');
+    const refresh = async () => {
+      const resp = await chrome.runtime.sendMessage({ type: 'GET_TAB_STATS', tabId: activeTabId });
       const s = resp?.stats;
-      if (s?.activeHost) {
-        const badge = $('hostBadge');
-        badge.textContent = s.hostTag || '已连接';
-        badge.className = `badge ${s.hostLevel || 'neutral'}`;
-        $('hostName').textContent = s.activeHost;
-      }
-    });
+      badge.textContent = s?.activeHost ? s.hostTag || '已连接' : '等待播放';
+      badge.className = 'badge ' + (s?.hostLevel || 'neutral');
+      $('hostName').textContent = s?.activeHost || '在视频播放页自动展示真实命中节点';
+    };
+    refresh();
+    setInterval(refresh, 1000);
+  } else {
+    $('hostBadge').textContent = '非 B 站页面';
+    $('hostName').textContent = '打开 B 站视频后查看节点';
   }
 
   for (const id of ['cdnMode', 'prefetchFeed', 'imgH2', 'blockJunk', 'blockHoverPreview', 'smoothScroll', 'blockAv1']) {

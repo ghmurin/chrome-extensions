@@ -27,13 +27,9 @@ async function syncRulesets(cfg) {
   }
 }
 
-chrome.runtime.onInstalled.addListener(async (details) => {
+chrome.runtime.onInstalled.addListener(async () => {
   const res = await chrome.storage.local.get('config');
   const merged = { ...DEFAULT_CONFIG, ...(res.config || {}) };
-  if (details.reason === 'update') {
-    merged.blockHoverPreview = false;
-    merged.prefetchFeed = true;
-  }
   await chrome.storage.local.set({ config: merged });
   await syncRulesets(merged);
 });
@@ -42,6 +38,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.config?.newValue) {
     syncRulesets({ ...DEFAULT_CONFIG, ...changes.config.newValue });
   }
+});
+
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.status === 'loading') tabStats.delete(tabId);
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {

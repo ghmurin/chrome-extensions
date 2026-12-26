@@ -188,3 +188,5 @@ h1 {
 .reload-btn:hover {
   opacity: 0.92;
 }
+
+.reload-btn:disabled { opacity: .5; cursor: default; }

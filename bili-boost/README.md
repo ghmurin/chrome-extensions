@@ -48,3 +48,7 @@
    ```
 2. Chrome 打开 `chrome://extensions/` → 开启右上角 **开发者模式** → **加载已解压的扩展程序** → 选择 `chrome-extensions/bili-boost` 目录。
 3. 直接打开 `https://www.bilibili.com/` 正常使用，点击右上角 **BiliBoost ⚡** 图标可实时查看视频命中节点或调整开关。
+
+## v1.3.3
+
+升级保留悬停预览和预取偏好。面板实时更新视频节点，非 B 站页面禁用刷新按钮。
