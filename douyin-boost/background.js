@@ -1,3 +1,4 @@
+importScripts('media-url.js');
 importScripts('probe.js');
 const DEFAULT_CONFIG = {
   maxQuality: true, // 强制最高画质 & 最高码率 & 128k 音轨
@@ -112,36 +113,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 const FLUX = 'nfdefdofgcinknlahjlpblekbfdfbnmm';
 const session = chrome.storage.session;
 const request = (data) => chrome.runtime.sendMessage(FLUX, data);
-const mediaDomains = [
-  'douyin.com',
-  'douyinvod.com',
-  'byteimg.com',
-  'zjcdn.com',
-  'pstatp.com',
-  'snssdk.com',
-  'amemv.com',
-  'toutiaovod.com',
-  'douyinpic.com',
-  'douyincdn.com',
-  'bytedance.com',
-  'bytecdn.cn',
-  'ibytedtos.com',
-  'volccdn.com',
-  'douyinstatic.com',
-];
-function allowed(url) {
-  try {
-    const u = new URL(url);
-    return (
-      u.protocol === 'https:' &&
-      !u.username &&
-      !u.password &&
-      mediaDomains.some((d) => u.hostname === d || u.hostname.endsWith('.' + d))
-    );
-  } catch {
-    return false;
-  }
-}
 function filename(raw) {
   const ext = /\.(mp4|mp3|m4a|webp)$/i.exec(raw)?.[0];
   if (!ext) throw Error('不支持的媒体格式');
@@ -200,7 +171,7 @@ async function handle({ type, payload: p }, tabId) {
   if (type === 'PROBE_AWEME') {
     // A missing or unsupported platform track must not block original probing.
     const tracks = (Array.isArray(p?.tracks) ? p.tracks : [])
-      .map((track) => ({ ...track, urls: Array.isArray(track?.urls) ? track.urls.filter(allowed) : [] }))
+      .map((track) => ({ ...track, urls: Array.isArray(track?.urls) ? track.urls.filter(isMediaUrl) : [] }))
       .filter((track) => track.urls.length);
     return probeAweme({ ...p, tracks });
   }
@@ -221,8 +192,8 @@ async function handle({ type, payload: p }, tabId) {
   const ready = await request({ type: 'FLUX_PING' }).catch(() => null);
   if (ready && !ready.ok) throw Error(ready.error);
   for (const item of items) {
-    const urls = [...new Set([item.url, ...(item.fallbackUrls || [])].filter(allowed))].slice(0, 12);
-    if (!urls.length) throw Error('不支持的媒体地址');
+    const urls = [...new Set([item.url, ...(item.fallbackUrls || [])].filter(isMediaUrl))].slice(0, 12);
+    if (!urls.length) throw Error('没有可用的 HTTPS 媒体地址，请刷新作品后重试');
     const name = filename(item.filename);
     const token = crypto.randomUUID();
     if (!images) await session.set({ [token]: { tabId, jobId: p.jobId } });

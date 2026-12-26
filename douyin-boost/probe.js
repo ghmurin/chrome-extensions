@@ -232,7 +232,7 @@ async function probeAweme(aweme) {
       const head = await probeRangeHead(candidateUrl);
       if (!head.ok) continue;
 
-      const meta = await mp4Metadata(head.url);
+      const meta = isMediaUrl(head.url) ? await mp4Metadata(head.url) : {};
       const duration = meta.duration_seconds || 0;
       const estBitrate = duration > 0 && head.size_bytes > 0 ? Math.round((head.size_bytes * 8) / duration) : 0;
 
@@ -249,7 +249,7 @@ async function probeAweme(aweme) {
           size_bytes: head.size_bytes || 0,
           // CDN hosts rotate and signed redirects expire. Keep the exact
           // Douyin endpoint that resolved this candidate as a second route.
-          urls: [...new Set([head.url, candidateUrl].filter(allowed))],
+          urls: [...new Set([head.url, candidateUrl].filter(isMediaUrl))],
           probed: Boolean(meta.width && meta.height),
         },
       };

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "流汐 · Flux",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "minimum_chrome_version": "116",
   "description": "自动接管符合条件的网页下载，支持并行分片直写、Chrome 下载管理和 DouyinBoost 联动。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvAwc0VsxJGifmTpy21hZtkKpwKfO6JhKpEkrTS8WIPL7gLfFDej1wAc/CeMp1TE4DhZrSX3yCPUA/2neQCUq8/ijbKEeqgrpn3WevlVbi17dnnH2MjRg15Y7mIjAdt09AJYsxsBGAeKdADqWiKYC8yFy/+imn/kNWbS5eLTrR4dJoPJIqQCRmF9BD+vYKsUnhSsnnaMxg+vwhq6MyPb5llgbI5vJizXlGT2XY+CIXDOqnPHEcJQZlP6kg4P/si09bmPRoC1axqYrcSjOc3KDMxT+eup10+FJRwi/c+5wJ5Dfz/grfJdxWLsoM0/WKvIvfTeXLCyJFm9Hj2/9ibAFWwIDAQAB",

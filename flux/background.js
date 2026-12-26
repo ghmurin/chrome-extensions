@@ -1,3 +1,4 @@
+importScripts('media-url.js');
 const session = chrome.storage.session;
 const defaultSource = 'lmlmpbncgphaljodocidmeclgfkmjolh';
 // Restrict the media referrer to this extension's own requests.
@@ -16,7 +17,7 @@ const mediaRule = chrome.declarativeNetRequest
           initiatorDomains: [chrome.runtime.id],
           requestDomains: chrome.runtime
             .getManifest()
-            .host_permissions.map((pattern) => pattern.slice(10, -2)),
+            .host_permissions.filter((pattern) => pattern.startsWith('https://*.')).map((pattern) => pattern.slice(10, -2)),
           resourceTypes: ['xmlhttprequest', 'other', 'media', 'image'],
         },
       },
@@ -49,17 +50,10 @@ const send = (source, event) =>
     })
     .catch(() => {});
 function validLink(url, media) {
+  if (media) return isMediaUrl(url);
   try {
     const u = new URL(url);
-    if (u.username || u.password || !['http:', 'https:'].includes(u.protocol)) return false;
-    return (
-      !media ||
-      (u.protocol === 'https:' &&
-        chrome.runtime.getManifest().host_permissions.some((pattern) => {
-          const domain = pattern.slice(10, -2);
-          return u.hostname === domain || u.hostname.endsWith('.' + domain);
-        }))
-    );
+    return !u.username && !u.password && ['http:', 'https:'].includes(u.protocol);
   } catch {
     return false;
   }
