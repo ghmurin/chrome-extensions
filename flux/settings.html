@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>流汐 · 保存目录</title>
+  <link rel="stylesheet" href="popup.css" />
+  <style>
+    body {
+      width: min(92%, 540px);
+      margin: 10vh auto;
+      font-size: 15px;
+    }
+    section {
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      margin: 22px 0;
+    }
+    strong {
+      font-size: 16px;
+      white-space: normal;
+    }
+    p {
+      line-height: 1.8;
+    }
+    button {
+      margin-top: 12px;
+    }
+  </style>
+  <h1>流汐 · 保存目录</h1>
+  <section>
+    <strong id="state" role="status">正在检查目录…</strong>
+    <p id="hint"></p>
+    <button class="primary" id="pick">选择直写目录</button>
+    <button id="grant" hidden>重新授权</button>
+    <button id="clear" hidden>恢复兼容模式</button>
+    <p id="error" role="alert"></p>
+  </section>
+  <p>
+    建议在「下载」中创建一个「流汐」文件夹。Chrome
+    会请求该目录的读写权限。流汐会避开同名文件，自动为新文件编号。
+  </p>
+  <p>设置从下一项任务开始生效，只影响流汐负责传输的文件。普通 Chrome 下载仍由浏览器管理。</p>
+  <script src="directory.js"></script>
+  <script src="settings.js"></script>
+</html>

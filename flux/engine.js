@@ -1,6 +1,6 @@
 const jobs = new Map();
 let running = false;
-const failed = new Map();
+const recentJobs = new Map();
 const worker = (data) => chrome.runtime.sendMessage({ target: 'worker', ...data });
 function emit(j, status, extra = {}) {
   Object.assign(j.view, { status }, extra);
@@ -22,6 +22,9 @@ async function pump() {
   if (!j) return;
   running = j.started = true;
   try {
+    j.dir = await directorySetting();
+    if (j.dir && (await j.dir.queryPermission({ mode: 'readwrite' })) !== 'granted')
+      throw Error('请在流汐的保存目录设置中重新授权');
     let url;
     let failure;
     for (const candidate of j.job.urls) {
@@ -31,11 +34,23 @@ async function pump() {
         url = await transfer(j, candidate);
         break;
       } catch (e) {
-        if (j.abort.signal.aborted || e.name === 'QuotaExceededError') throw e;
+        if (
+          j.committing ||
+          j.abort.signal.aborted ||
+          ['QuotaExceededError', 'NotAllowedError', 'NoModificationAllowedError'].includes(e.name)
+        )
+          throw e;
         failure = e;
       }
     }
     j.abort.signal.throwIfAborted();
+    if (url?.direct) {
+      if (recentJobs.size >= 20) recentJobs.delete(recentJobs.keys().next().value);
+      recentJobs.set(j.job.id, j.view);
+      emit(j, 'done', { total: url.total, direct: true });
+      finish(j);
+      return;
+    }
     if (!url) throw failure || Error('无法下载');
     emit(j, 'saving');
     const result = await worker({ op: 'save', job: j.job, url });
@@ -43,8 +58,8 @@ async function pump() {
     if (j.abort.signal.aborted) await worker({ op: 'stopNative', id: result.id });
   } catch (e) {
     if (!j.abort.signal.aborted) {
-      if (failed.size >= 5) failed.delete(failed.keys().next().value);
-      failed.set(j.job.id, j.view);
+      if (recentJobs.size >= 20) recentJobs.delete(recentJobs.keys().next().value);
+      recentJobs.set(j.job.id, j.view);
     }
     emit(j, j.abort.signal.aborted ? 'cancelled' : 'error', { error: e.message });
     finish(j);
@@ -60,12 +75,12 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     reply({ ok: true, id: job.id });
     pump();
   } else if (m.op === 'list') {
-    reply([...jobs.values()].map((j) => j.view).concat([...failed.values()]));
+    reply([...jobs.values()].map((j) => j.view).concat([...recentJobs.values()]));
   } else {
     const j = m.id
       ? jobs.get(m.id)
       : [...jobs.values()].find((x) => x.job.token === m.token && x.job.source === m.source);
-    if (m.op === 'dismiss') failed.delete(m.id);
+    if (m.op === 'dismiss') recentJobs.delete(m.id);
     if (j && m.op === 'pause' && j.view.status === 'downloading') {
       j.resume = new Promise((resolve) => {
         j.unpause = resolve;
@@ -77,7 +92,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
       j.resume = null;
       emit(j, 'downloading');
     }
-    if (j && m.op === 'cancel') {
+    if (j && !j.committing && m.op === 'cancel') {
       j.unpause?.();
       j.abort.abort();
       if (!j.started) {

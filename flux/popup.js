@@ -55,6 +55,15 @@ async function refresh() {
     const list = [];
     for (const j of pending || []) {
       if (['saving', 'native'].includes(j.status)) continue;
+      if (j.status === 'done') {
+        if (!active)
+          list.push(
+            row(j.id, j.filename, '已直写 · ' + size(j.total), undefined, {
+              移除记录: () => call('dismiss', { id: j.id }),
+            }),
+          );
+        continue;
+      }
       if (j.status === 'error') {
         if (!active)
           list.push(
@@ -65,9 +74,14 @@ async function refresh() {
       const buttons = { 取消: () => call('cancel', { id: j.id }) };
       if (j.status === 'downloading') buttons.暂停 = () => call('pause', { id: j.id });
       if (j.status === 'paused') buttons.继续 = () => call('resume', { id: j.id });
-      const label = { paused: '已暂停', queued: '排队中', probing: '检查资源', downloading: '下载中' }[
-        j.status
-      ];
+      if (j.status === 'committing') delete buttons.取消;
+      const label = {
+        committing: '写入完成中',
+        paused: '已暂停',
+        queued: '排队中',
+        probing: '检查资源',
+        downloading: '下载中',
+      }[j.status];
       list.push(
         row(
           j.id,
@@ -83,7 +97,7 @@ async function refresh() {
     $('active').textContent =
       '进行中 ' +
       (current.length +
-        (pending || []).filter((j) => !['error', 'saving', 'native'].includes(j.status)).length);
+        (pending || []).filter((j) => !['done', 'error', 'saving', 'native'].includes(j.status)).length);
     for (const d of [...current, ...recent.filter((x) => x.state !== 'in_progress')]) {
       const running = d.state === 'in_progress';
       const actions = {};
@@ -169,3 +183,11 @@ document.querySelector('form').onsubmit = async (e) => {
 };
 refresh();
 setInterval(refresh, 700);
+
+$('directory').onclick = () => chrome.runtime.openOptionsPage();
+directorySetting().then(async (dir) => {
+  if (dir)
+    $('directory').textContent =
+      ((await dir.queryPermission({ mode: 'readwrite' })) === 'granted' ? '直写 · ' : '请重新授权 · ') +
+      dir.name;
+});

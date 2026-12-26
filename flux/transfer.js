@@ -10,6 +10,7 @@ const spool = (async () => {
   return dir;
 })();
 async function discard(j) {
+  if (j.output && !j.committed) await removePlaceholder(j.output).catch(() => {});
   if (j.blob) URL.revokeObjectURL(j.blob);
   if (j.temp) await (await spool).removeEntry(j.temp).catch(() => {});
 }
@@ -65,9 +66,19 @@ async function transfer(j, url) {
         : Number(whole.headers.get('Content-Length')) || 0;
     const threads = parallel ? Math.min(j.job.threads, Math.ceil(total / (512 * 1024))) : 1;
     const partSize = parallel ? Math.min(8 * MiB, Math.ceil(total / threads)) : 0;
-    j.temp = j.job.id + '.part';
-    const handle = await (await spool).getFileHandle(j.temp, { create: true });
-    writer = await handle.createWritable();
+    let handle;
+    if (j.dir) {
+      j.output ||= await newOutput(j.dir, j.job.filename);
+      handle = j.output.handle;
+      j.view.filename = j.output.name;
+      writer = await handle.createWritable({ mode: 'exclusive' });
+      const file = await handle.getFile();
+      if (file.size || file.lastModified !== j.output.modified) throw Error('目标文件已被修改');
+    } else {
+      j.temp = j.job.id + '.part';
+      handle = await (await spool).getFileHandle(j.temp, { create: true });
+      writer = await handle.createWritable();
+    }
     const t = performance.now();
     let last = 0,
       downloaded = 0,
@@ -153,10 +164,16 @@ async function transfer(j, url) {
     else await copy(whole, 0, total);
     signal.throwIfAborted();
     if (!downloaded || (total && downloaded !== total)) throw Error('文件长度不符');
+    if (j.dir) {
+      j.committing = true;
+      emit(j, 'committing', { percent: 100, downloaded, total: downloaded });
+    }
     await writer.close();
+    j.committed = true;
     writer = null;
     const file = await handle.getFile();
     if (file.size !== downloaded) throw Error('磁盘文件长度不符');
+    if (j.dir) return { direct: true, total: file.size };
     progress(true);
     // A typed slice references the same disk file. An untyped .part URL
     // lets Chrome sniff text and silently change the requested extension.
